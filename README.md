@@ -213,6 +213,10 @@ git worktree add -b fix/service-sync ../project-sync origin/main
 
 明确的单模块需求可直达模块负责人；重大、跨模块或高风险需求交给主控。避免主控成为所有微小修改的瓶颈。
 
+### Agent 间通信效率
+
+默认使用键值对与简洁技术英语（Key-Value + Telegraphic English），通过可访问的上下文引用和状态增量减少重复消息。优化完成有效任务的总 Token、延迟与返工成本，而非追求最短消息；不得增加模型理解负担或遗漏关键语义、安全边界和验证证据。详见 [Agent 间高效通信](docs/agents/README.md#agent-间高效通信)。
+
 ## 7. 任务分级
 
 | 级别 | 示例 | 最低要求 |
