@@ -1,0 +1,259 @@
+# 模型间通信规范：双轨协议与紧凑 Wire DSL
+
+本规范定义人类与多智能体协作体系中的信息传递标准，解决跨模型（如 Claude、Codex、Gemini 及各类子代理）并行协作时的上下文膨胀、语义歧义、循环唤醒风暴、Shell 转义污染与敏感信息泄漏问题。
+
+---
+
+## 1. 双轨沟通原则（Dual-Track Communication）
+
+人类负责人与 AI 智能体的认知带宽和阅读偏好截然不同，通信必须严格分轨：
+
+| 轨道 | 适用对象与场景 | 表达规范 | 禁止事项 |
+| --- | --- | --- | --- |
+| **对人轨道（Human Track）** | 人类负责人汇报、审批请求、GitHub Issue / PR 描述、ADR、交付摘要 | **结论先行** + 直观自然语言 + 结构化表格 / 状态看板 / Mermaid 图 + 清晰的决策选项 | 禁止直接倾倒机器缩写、超长日志或未解释的原始键值流 |
+| **对模型轨道（Wire Track）** | 前台、双主控、模块槽位、临时工作树及跨模型审查代理之间的机器通信 | **纯英文紧凑 `key=value` + 两空格缩进块工程 DSL（Wire Protocol）** | **废除一切寒暄客套、礼貌铺垫与自然语言长散文** |
+
+设计目标不是追求“字符数最短”，而是优化**端到端完成有效任务的总 Token、异构模型一次解析准确率、响应延迟与安全约束遵守率**。无需引入外部压缩模型、私有二进制协议或复杂 AST 解析器。
+
+---
+
+## 2. 消息语义三态与防风暴纪律
+
+所有跨智能体交互严格收敛为三种消息语义，从机制上阻断“礼貌回复死循环”：
+
+| 语义类型 | 用途 | 唤醒行为 | 响应纪律 |
+| --- | --- | --- | --- |
+| **`handoff`** | 移交执行权：派发任务契约、授予槽位写锁、移交修复责任、提交完工回执（`Receipt`）或门禁拦截（`Hold`） | **唤醒接收方**进入执行或裁决 | 接收方接单即静默执行，仅在完工、阻塞或需请求授权时回传结果报文 |
+| **`question`** | 阻塞询问：请求缺失的边界裁决、接口契约确认，或发起限时对抗协审（`Co-Review`） | **唤醒接收方**作答 | 接收方仅针对该问题 ID 回复结论、约束与证据，不附加寒暄 |
+| **`status`** | 单向知会：向共享工单、任务卡或状态面板写入阶段性进度增量 | **绝不唤醒任何智能体** | **不索要、也不允许产生任何回复** |
+
+### 零空回执铁律（Zero-Empty-Ack Rule）
+
+- **严禁发送 `"Got it"`、`"Thanks"`、`"Acknowledged"`、`"Received"`、`"Starting now"` 等无实质状态增量的空确认消息。**
+- 在异步编排中，“未报错且未上送 `Hold` / `question`”即代表已正常接单执行。
+- 仅当出现**决策请求、门禁阻塞、风险升级、正式交付或授权边界变更**五类实质状态跃迁时，才允许触发跨智能体唤醒消息。
+
+---
+
+## 3. Wire DSL 语法与保真约束
+
+1. **报文头**：首行固定为 `[<task_or_msg_id>][<PacketType>]`，便于日志检索与幂等去重（例如 `[T-104][Handoff]`）。
+2. **键值与缩进块**：
+   - 单值元数据写作单行 `key=value`（键名采用小写下划线 `snake_case`）。
+   - 多步指令、护栏清单、检查结果写作 `key:` 加换行两空格缩进 `- item`。
+3. **事实、推断与预期分离**：
+   - `observed`：已实际运行并观测到的客观输出、退出码、SHA 或报错原文摘要。
+   - `inferred`：基于观测事实得出的根因判断或假设。
+   - `expected`：契约或门禁要求的预期状态。
+   - **严禁将预测或代码静态阅读结论冒充为 `observed` 实测通过证据。**
+4. **不可压缩的安全边界**：
+   - 否定约束（`scope_deny`、`no_force_push`、`no_merge`）、独占写锁（`write_lock`）、回滚路径（`rollback`）与未验证边界（`unverified`）必须显式写出，不得为节省 Token 省略。
+   - **测试诚实性**：测试统计必须拆分 `passed`、`failed`、`skipped`；**`skipped` 严禁计入通过数**。
+5. **增量通信（Delta-Only Follow-ups）**：
+   - 首次 `Handoff` 给出完整目标、范围、护栏与验收命令；后续同任务追单仅发送 `[<id>][Delta]` 状态增量，但**凡涉及权限或修改边界变更，必须完整重述新边界**。
+
+---
+
+## 4. 标准 Wire DSL 报文模板全集
+
+以下模板全部采用通用工程占位符（示例 SHA 如 `11111111...`、示例槽位 `slot=12`），各项目可直接复制裁剪，无需任何专用解析器。
+
+### 4.1 `[<id>][Handoff]` — 任务派发与硬护栏
+
+用于主控（`00-Primary`）向固定模块槽位（`01..0N`）或临时任务工作树派发可执行任务契约：
+
+```text
+[T-104][Handoff]
+type=handoff
+slot=12
+ref=issue-104
+risk=T2
+branch=feat/token-refresh-guard
+base=1111111111111111111111111111111111111111
+write_lock=exclusive:slot-12
+scope_allow=services/auth/**,contracts/auth-v2.yaml,tests/auth/**
+scope_deny=services/billing/**,infra/prod/**,.github/workflows/**
+guards:
+  - verify clean worktree before branch switch; never stash/reset/clean unknown dirty files
+  - rebase onto base SHA linearly; enforce git rev-list --merges base..HEAD == 0
+  - skipped tests do NOT count as passed; report exact pass/fail/skip counts
+  - do NOT push to main, merge PR, or touch real credentials/production endpoints
+steps:
+  - update refresh-token replay guard per contracts/auth-v2.yaml#L45-L82
+  - add deterministic replay and clock-skew unit tests in tests/auth/
+  - run fast-path lint, contract check, and unit suite
+accept:
+  - cmd: npm --prefix services/auth run lint -> exit 0
+  - cmd: npm --prefix services/auth test -- --runInBand -> failed=0, replay tests executed (not skipped)
+  - cmd: git diff --check 1111111111111111111111111111111111111111..HEAD -> exit 0
+output=Receipt(base,head,tree,checks,unverified,rollback) | Hold(failed_stage,observed,inferred,resume)
+```
+
+### 4.2 `[<id>][Co-Review]` — 高风险限时脱敏对抗协审
+
+用于主控在 `T2–T4`、跨模块契约变更或安全敏感交付合并前，唤醒**异构只读协审模型（`00-CoReview`）**针对冻结提交（`candidate` 与 `tree` SHA）进行限时交叉挑战。
+
+#### 发起协审请求（`question`）：
+
+```text
+[T-104][Co-Review]
+type=question
+role=adversarial_co_reviewer
+mode=read_only
+slot=12
+window=10m
+ref=issue-104 PR#48
+base=1111111111111111111111111111111111111111
+prev=2222222222222222222222222222222222222222
+candidate=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
+local_checks:
+  - services/auth lint: exit 0
+  - services/auth unit: passed=24 failed=0 skipped=1 (hardware_hsm_optional)
+closure:
+  - fixed race condition on concurrent refresh flagged in prev=22222222
+  - added atomic compare-and-swap token rotation check
+review=concurrent replay atomicity, backward compatibility with v1 clients, secret redaction in error logs
+diff=git diff 1111111111111111111111111111111111111111..3333333333333333333333333333333333333333
+integrity=worktree_clean,linear_history(merges=0),scope_within_allowlist,desensitized=true
+output=PASS|BLOCKED (mapped to PASS_BOUNDED|BLOCKING|INSUFFICIENT_EVIDENCE) + findings + evidence
+```
+
+#### 协审裁决回包（`Co-Review-Verdict`）：
+
+协审模型严禁修改被审分支，必须在 `window` 时限内核验冻结 `candidate` / `tree` SHA 一致性并给出三态裁决之一：
+- `PASS_BOUNDED`（简写 `PASS`）：在已声明验证边界内通过，无阻塞缺陷。
+- `BLOCKING`（简写 `BLOCKED`）：发现正确性、契约破坏、越界修改或安全缺陷，必须退回修复。
+- `INSUFFICIENT_EVIDENCE`（简写 `BLOCKED:EVIDENCE`）：关键路径未实测、`skipped` 掩盖核心验收或 SHA 与工作区不一致。
+
+```text
+[T-104][Co-Review-Verdict]
+ref=issue-104 PR#48
+candidate=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
+verdict=PASS_BOUNDED
+wire_gate=PASS
+findings:
+  - non_blocking: clock-skew tolerance constant (30s) in token_guard.ts#L64 should be documented in contracts/auth-v2.yaml
+bounded_risks:
+  - optional HSM hardware path (skipped=1) not exercised in local software test; covered by staging gate
+evidence:
+  - verified git rev-parse candidate^{tree} == 4444444444444444444444444444444444444444
+  - verified diff touches only services/auth/**, contracts/auth-v2.yaml, tests/auth/**
+  - inspected CAS rotation transaction boundary and log redaction assertions
+```
+
+### 4.3 `[<id>][Receipt]` — 完工交付压缩回执
+
+执行槽位完成开发与实测后回传主控的标准回执，所有 SHA 与测试计数必须可独立复核：
+
+```text
+[T-104][Receipt]
+type=handoff
+slot=12
+ref=issue-104 PR#48
+status=ready_for_review
+branch=feat/token-refresh-guard
+base=1111111111111111111111111111111111111111
+head=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
+merges=0
+files_changed=4
+checks:
+  - npm --prefix services/auth run lint -> exit 0
+  - npm --prefix services/auth test -- --runInBand -> passed=24 failed=0 skipped=1 (skipped_not_counted_as_pass)
+  - git diff --check 1111111111111111111111111111111111111111..3333333333333333333333333333333333333333 -> exit 0
+unverified:
+  - HSM PKCS#11 hardware signing test skipped locally (no physical dongle attached); requires hardware CI runner
+deps_and_order:
+  - merge contracts/auth-v2.yaml (included here) before mobile client PR#49 consumes refresh_v2 endpoint
+rollback:
+  - stateless guard; git revert 3333333333333333333333333333333333333333 restores v1 refresh acceptance without DB migration
+next=run_00_co_review_then_request_owner_merge_grant
+```
+
+### 4.4 `[<id>][Hold]` — 实测门禁拦截与根因上报
+
+当遇到脏工作树、基线漂移、契约冲突、环境缺失或权限不足时，执行者立即停止盲目重试并上报 `Hold`：
+
+```text
+[T-104][Hold]
+type=handoff
+slot=12
+ref=issue-104 PR#48
+status=blocked
+failed_stage=pre_rebase_integrity_gate
+observed=origin/main advanced to 5555555555555555555555555555555555555555 modifying contracts/auth-v2.yaml#L50-L71
+inferred=upstream contract change renamed rotation_window_sec to grace_period_ms, conflicting with task spec
+expected=clean contract alignment before rebasing slot-12 branch
+action=HOLD_REBASE_AND_PUSH
+options:
+  - A(recommended): adopt upstream grace_period_ms field name and rebase onto 55555555
+  - B: freeze on base=11111111 until controller reconciles contract version
+resume=controller confirms option A or B with updated base SHA
+evidence=git log --oneline 11111111..55555555 -- contracts/auth-v2.yaml
+```
+
+### 4.5 `[<id>][Delta]` — 增量追单与边界重述
+
+解除阻塞或追加指令时，只传增量并显式重述变化后的授权边界：
+
+```text
+[T-104][Delta]
+type=handoff
+slot=12
+ref=issue-104 PR#48
+delta=adopt option A (grace_period_ms); authorized rebase onto new base
+new_base=5555555555555555555555555555555555555555
+constraint=keep scope_allow unchanged; rerun full auth unit suite; no merge without separate owner grant
+output=Receipt
+```
+
+---
+
+## 5. 传输安全与脱敏铁律
+
+### 5.1 无 BOM UTF-8 临时文件传输（杜绝 Shell 转义污染）
+
+跨模型编排、CLI 消息投递、GitHub Issue/PR 评论或自动化派单包含多行文本、反引号、美元符号 `$`、引号或路径时：
+
+1. **强制走文件参数**：先将报文以 **UTF-8 without BOM（无 BOM UTF-8）** 编码写入系统临时目录（如 `$TMPDIR` / `$env:TEMP` 下带随机 UUID 的独立文件），再通过命令的文件标志（如 `--body-file`、`--text-file`、`--spec-file`）传入。
+2. **严禁 Shell 内联拼接**：禁止在 Bash/PowerShell 双引号字符串中直接内联多行报文（防止 `$(cmd)` 或 `` `cmd` `` 被 Shell 提前求值注入），也避免在低管道缓冲环境下使用超大 Heredoc 引发进程挂起。单行简单标志值一律使用单引号包裹。
+3. **阅后即删**：投递命令返回成功后，立即删除该临时报文文件，不在工作树或主目录残留通信草稿。
+
+示例（PowerShell 安全投递模式）：
+
+```powershell
+$msgFile = Join-Path ([System.IO.Path]::GetTempPath()) ("wire-" + [guid]::NewGuid().ToString("N") + ".txt")
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($msgFile, $wirePayload, $utf8NoBom)
+try {
+    gh pr comment 48 --body-file $msgFile
+} finally {
+    Remove-Item -LiteralPath $msgFile -Force -ErrorAction SilentlyContinue
+}
+```
+
+示例（POSIX Shell 安全投递模式）：
+
+```bash
+msg_file="$(mktemp "${TMPDIR:-/tmp}/wire.XXXXXXXX.txt")"
+trap 'rm -f "$msg_file"' EXIT
+printf '%s\n' "$wire_payload" > "$msg_file"
+gh pr comment 48 --body-file "$msg_file"
+```
+
+### 5.2 零密钥与零隐私脱敏红线
+
+在任何跨模型报文（特别是发往外部或异构协审模型的 `[Co-Review]` 载荷）、工单评论、PR 描述与仓库文档中，执行**零容忍脱敏**：
+
+- **零凭据**：严禁包含任何 API Key、Bearer Token、私钥、Cookie、数据库连接串或内网签名密钥。
+- **零生产隐私**：严禁包含真实用户个人信息（PII）、生产账单/业务报文原文、未脱敏线上日志。
+- **零主机指纹**：严禁暴露真实生产/内网 IP 地址、真实硬件设备序列号、个人计算机本地用户名或未归一化的个人绝对磁盘路径（统一使用仓库相对路径或 `<WORKTREE_ROOT>/slot-12` 等占位符）。
+
+---
+
+## 6. 普通 IDE 模式与自动编排模式的兼容落地
+
+- **已配置编排器（如多 Agent CLI / 守护调度系统）**：前台与双主控直接通过编排命令 + `--body-file` 投递上述 Wire DSL 报文；对人类负责人的聊天窗口仅呈现“结论先行”的对人轨道摘要与待决策卡片。
+- **普通单机 IDE 模式（无自动跨会话通道）**：主控生成 `[<id>][Handoff]` 代码块，人类负责人一键复制粘贴至对应模块会话；模块完工后输出 `[<id>][Receipt]` 代码块，人类粘贴回主控会话，同时在 PR 中保留人类可读的交付摘要。协议语义与工程护栏在两种模式下完全一致。

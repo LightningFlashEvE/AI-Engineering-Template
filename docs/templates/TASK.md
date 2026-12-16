@@ -1,14 +1,43 @@
-# 任务契约卡
+# 任务契约卡（双轨模板）
 
-- Issue / ID：
-- 目标与背景：
-- 风险级别 T0–T4：
-- 负责人 / 角色：
-- 基准分支或提交：
-- 允许修改范围 / 禁止范围：
-- 依赖任务与接口契约：
-- 需求规格 / 实现计划（复杂任务）：
-- 验收标准与实际测试命令：
-- 环境、权限与安全限制：
-- 回滚/迁移要求（如适用）：
-- 当前状态与阻塞：
+> **使用说明**：Issue 工单中使用第 1 部分便于人类阅读和讨论；主控派发给执行槽位或跨模型子代理时，直接使用第 2 部分紧凑英文 `[Handoff]` 报文（详见 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md)）。
+
+## 1. 对人轨道：工单说明（Human Track）
+
+- **Issue / 任务 ID**：
+- **目标与业务背景**：
+- **风险等级（`T0–T4`）与负责槽位**：
+- **基准分支 / Base SHA**：
+- **允许修改范围（`scope_allow`）/ 禁止触碰范围（`scope_deny`）**：
+- **前置依赖与接口契约**：
+- **验收标准与真实测试命令（`skipped` 不计通过）**：
+- **权限、安全脱敏与回滚要求**：
+
+---
+
+## 2. 对模型轨道：派单报文（Wire Track `[Handoff]`）
+
+```text
+[<task-id>][Handoff]
+type=handoff
+slot=<slot-id>
+ref=<issue-id>
+risk=<T0|T1|T2|T3|T4>
+branch=<feat-or-fix-branch>
+base=<40-char-base-sha>
+write_lock=exclusive:<slot-id>
+scope_allow=<glob-1>,<glob-2>
+scope_deny=<protected-glob-1>,<protected-glob-2>
+guards:
+  - clean worktree check before switch; never stash/reset/clean unknown dirty files
+  - pure linear history: git rev-list --merges base..HEAD == 0
+  - skipped tests excluded from pass count; zero secrets/PII/host-IPs
+  - no push to main or merge without explicit owner grant
+steps:
+  - <step-1>
+  - <step-2>
+accept:
+  - cmd: <exact-lint-or-build-cmd> -> exit 0
+  - cmd: <exact-test-cmd> -> failed=0
+output=Receipt(base,head,tree,checks,unverified,rollback) | Hold(failed_stage,observed,inferred,resume)
+```
