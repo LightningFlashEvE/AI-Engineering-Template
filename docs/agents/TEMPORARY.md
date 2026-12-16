@@ -1,14 +1,29 @@
-# 临时任务工作树与独立审查角色（Ephemeral Worker / Reviewer）
+# 临时受管 Worker 与独立审查者（Ephemeral Managed Workers）
 
-用途：承接固定模块槽位正忙时的并行特性开发、专项 Bug 修复、沙箱技术验证，或临时拉起的只读质量/安全审计。按单次任务契约严格限定生命周期与权限，不自动继承更高权限。
+定位：按单次任务契约动态拉起、用完即毁的短生命周期隔离执行体（如编排器 `new-child` 子工作树 Worker 或临时独立工作树会话）。严格限定生命周期与权限边界，**不长期常驻，不自动继承更高权限**。
 
-## 1. 临时执行工作树（Ephemeral Task Worktree）
+---
 
-- **物理隔离**：从明确 `base` SHA 创建独立临时 Worktree（如 `<WORKTREE_ROOT>/ephemeral-<task-id>`）与短生命周期分支，绑定独占写锁，不与任何固定模块槽位共享工作目录、临时数据库或监听端口。
-- **线性交付**：遵循纯线性单父历史（`merges == 0`），按 `[<id>][Handoff]` 完成开发与真实测试（`skipped` 不计入通过），交付 `[<id>][Receipt]` 与授权后的 PR。
-- **安全销毁**：确认 PR 已合并（Squash merge 场景须核对 PR 合并状态与树差异，而非仅靠祖先关系）且工作区无未保存产物后，回收临时工作树与本地分支。
+## 1. 四大核心适用场景
 
-## 2. 临时只读审查者（Ephemeral Read-Only Reviewer）
+1. **并行溢出开发（Parallel Overflow）**
+   - 当某个固定模块槽位（`01..0N`）已有在途任务占用写锁时，另开临时工作树并行推进第二个互不冲突的任务，严禁在固定槽位内混写两个特性。
+2. **一次性独立只读审查（One-Off Independent Read-Only Review）**
+   - 针对高风险 PR、大范围重构或测试覆盖存疑的交付，拉起零历史上下文污染的独立只读审查 Worker，锁定冻结 `candidate` 与 `tree` SHA 独立跑验证并给出裁决。
+3. **沙箱 PoC 与技术实验（Sandboxed PoC / Spike）**
+   - 探索高不确定性的方案选型、性能基准或原型验证；结论落盘至 ADR / Issue 后，实验分支与临时工作树直接销毁，不污染主线或固定槽位。
+4. **非仓库工具、插件与辅助脚本（Off-Repo Tools & Plugins）**
+   - 开发或调试不属于目标业务主仓库的周边工具、运维辅助脚本、IDE/编排器插件或一次性数据清洗脚本时，**一律使用独立临时受管 Worker 与系统临时目录**，避免污染 `00-Exec-Mgr` 的纯调度上下文或业务固定槽位。
 
-- **只读挑战**：不获取任何业务分支写锁，针对冻结 `candidate` 与 `tree` SHA 核查差异、接口兼容性、边界条件与测试诚实性；如需运行验证，使用独立只读/沙箱工作树。
-- **结构化裁决**：按 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md) 输出 `PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE` 裁决、阻塞项定位与复核命令证据；严禁直接修改被审分支或自己审批自己编写的代码。
+---
+
+## 2. 执行模式规范
+
+### A. 临时写入 Worker（Ephemeral Task Worker）
+- **物理隔离**：基于明确 `base` SHA 创建独立临时工作树（如 `<WORKTREE_ROOT>/ephemeral-<task-id>`）与短生命周期分支，绑定专属独占写锁（`write_lock=exclusive:ephemeral-<id>`），隔离监听端口、临时数据库与缓存目录，**严禁触碰任何固定槽位工作树或主工作树**。
+- **线性交付与实真源校验**：保持纯线性单父历史（`merges == 0`），交付前直接在本工作树运行 `git rev-parse HEAD`、`git status --short` 与实测命令（`skipped` 不计通过），向派单人（`00-Exec-Mgr` 或 `00-Lead`）回传 `[<id>][Receipt]`。
+- **安全销毁**：确认 PR 已合入 `main`（Squash merge 场景须通过 `gh pr view` 与树差异确认，不可仅凭祖先关系盲删）或实验明确放弃并已归档结论后，安全回收临时工作树与本地分支；严禁对未合并脏工作树盲用 `--force`。
+
+### B. 临时只读审查者（Ephemeral Read-Only Reviewer）
+- **严格只读**：不获取任何业务分支写锁，禁止改写被审分支、提交代码或自审自写；如需运行本地测试，使用独立只读检出或隔离沙箱目录。
+- **聚焦核心质量（反过度设计）**：按 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md) 输出 `PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE` 裁决、精确文件行号与复核命令证据；聚焦正确性、稳定性、可维护性与零明文密钥，不以假想威胁或过度工程化要求卡审。
