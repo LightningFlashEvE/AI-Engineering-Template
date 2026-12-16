@@ -1,384 +1,459 @@
 # AI Engineering Template
 
-> 面向个人开发者、小团队以及人类与 AI 混合研发团队的通用软件工程治理方法。
+> 面向个人开发者、小团队以及人类与多模型 AI 混合研发团队的通用软件工程治理与通信框架。
 
-**版本：v0.1.0（规范初版）**
+**版本：v0.2.0（多智能体四层拓扑与紧凑 Wire DSL 通信规范版）**
 
-本仓库解决的不是如何让 AI 多写代码，而是如何让人类和多个 AI 工程师长期维护同一项目，安全并行开发、共享项目知识、独立交付成果并统一集成。
+本仓库解决的不是“如何让单个 AI 一次多生成几百行代码”，而是如何让**人类负责人与多个异构 AI 智能体（Claude、Codex、Gemini、子代理等）长期共同维护同一工程项目**：主会话不阻塞、代码不互踩、跨模型沟通零寒暄零歧义、异构对抗审查有实证、门禁高速可靠、合并与发布权始终受控。
 
-适用于 Codex、Claude Code、Cursor、Antigravity 等具备相应代码和 Git 操作能力的工具，也适用于传统人工开发。不同工具的能力、权限和自动加载规则需要实际验证。
+适用于 Codex、Claude Code、Cursor、Antigravity 等具备代码与 Git 能力的 AI 工具及多智能体编排器，也完全兼容普通单机 IDE 与传统人工协作。
 
-**一句话：人类决定目标与授权，主控协调，模块执行，Git 隔离，CI 验证，主控审查，获授权后合并。**
+**一句话总结：人类定目标与终审授权，前台非阻塞接应与只读直查，`00` 双主控调度与异构只读对抗协审，`01..0N` 槽位独占写锁与纯线性开发，分层快速 CI 实证，跨模型纯英文紧凑 Wire DSL 零空回执通信。**
+
+---
 
 ## 目录
 
-- [1. 设计目标](#1-设计目标)
-- [2. 整体架构](#2-整体架构)
+- [1. 设计目标与四大核心工程支柱](#1-设计目标与四大核心工程支柱)
+- [2. 整体拓扑架构](#2-整体拓扑架构)
 - [3. AI 与人类的操作边界](#3-ai-与人类的操作边界)
-- [4. 会话组织与职责](#4-会话组织与职责)
-- [5. Worktree 与分支](#5-worktree-与分支)
-- [6. 日常工作流](#6-日常工作流)
-- [7. 任务分级](#7-任务分级)
-- [8. 文件结构与知识管理](#8-文件结构与知识管理)
-- [9. 工程质量与权限](#9-工程质量与权限)
-- [10. 快速开始](#10-快速开始)
-- [11. 完整协作示例](#11-完整协作示例)
-- [12. 模板索引](#12-模板索引)
-- [13. 演进与项目状态](#13-演进与项目状态)
+- [4. 角色拓扑与会话职责](#4-角色拓扑与会话职责)
+- [5. 槽位写锁、Worktree 与纯线性分支](#5-槽位写锁worktree-与纯线性分支)
+- [6. 模型之间怎么沟通：双轨协议与紧凑 Wire DSL](#6-模型之间怎么沟通双轨协议与紧凑-wire-dsl)
+- [7. 日常工作流与任务分级](#7-日常工作流与任务分级)
+- [8. 文件结构与知识单一事实源](#8-文件结构与知识单一事实源)
+- [9. 分层门禁 CI、工程质量与权限](#9-分层门禁-ci工程质量与权限)
+- [10. 快速开始（Quick Start）](#10-快速开始quick-start)
+- [11. 端到端完整协作示例](#11-端到端完整协作示例)
+- [12. 仓库文档与模板索引](#12-仓库文档与模板索引)
+- [13. 演进路线与项目状态](#13-演进路线与项目状态)
 
-## 1. 设计目标
+---
 
-| 问题 | 解决方式 |
+## 1. 设计目标与四大核心工程支柱
+
+| 多智能体常见痛点 | 本体系的工程化解决方式 |
 | --- | --- |
-| 多个 AI 会话互相覆盖代码 | 独立任务分支、Worktree |
-| AI 忘记历史决策 | 版本化文档、角色定义、Issue |
-| 不同模块互相耦合 | 明确边界、接口契约、依赖规则 |
-| AI 不知道自己负责什么 | AGENTS.md、角色文件、任务卡 |
-| AI 宣称完成但没有实际验证 | 测试证据、CI、独立审查 |
-| 人类和 AI 重复执行任务 | 统一任务池、负责人、领取机制 |
-| 未审查代码进入主线 | PR、分支保护、人工授权 |
-| 更换 AI IDE 后要重新解释项目 | 厂商无关的工程规范 |
+| 主聊天窗口跑构建/改代码导致长时间卡死失联 | **主会话非阻塞异步委派 + 轻量状态只读直查** |
+| 多个 AI 会话并发改同一目录或混入脏合并提交 | **槽位独占写锁（`write_lock`）+ 纯线性单父变基（`merges == 0`）** |
+| 单一模型自写自审、同源盲区放过隐蔽缺陷 | **`00` 异构双模型对抗协审（冻结 SHA + 限时三态裁决）** |
+| 模型间客套寒暄、长散文丢约束或循环礼貌回复 | **双轨沟通协议：对人结论先行看板，对模型纯英文紧凑 Wire DSL + 零空回执** |
+| AI 宣称“测试全绿”，实则关键用例全被 `skipped` | **测试诚实性铁律（`skipped` 绝不计入 `passed`）+ 分层快速门禁 CI** |
+| Shell 命令行拼接多行消息导致转义注入或中文乱码 | **无 BOM UTF-8 临时文件投递（`--body-file`）+ 阅后即删** |
+| 更换 AI 工具或会话上下文爆炸后丢失项目记忆 | **厂商无关的版本库文档、接口契约与工单持久化单一事实源** |
 
-本体系融合规格驱动开发（SDD）、Agent 调度、Issue 驱动开发、Git Worktree、Harness Engineering 和 Human-in-the-loop。追求的是可维护、可验证、可审计的交付，而非最大化 Agent 数量。
+### 四大核心工程支柱
 
-## 2. 整体架构
+1. **主会话非阻塞与只读直查（Main-Chat Non-Blocking & Direct Read-Only Inspection）**
+   人类对话入口（前台或主会话）绝不直接克隆代码库或阻塞执行重型编译；PR 状态、CI 结果、事项进度等轻量查询通过只读命令秒级直查回复，代码修改与深度排障一律异步派发至独立工作树。
+2. **槽位独占写锁与纯线性历史（Slot Write-Locks & Pure Linear History）**
+   同一工作树同一时刻最多一个写入主体；任务分支严禁混入 `git merge` 双父提交，统一基于目标 `base` SHA 纯线性变基（`git rev-list --merges <base>..HEAD == 0`），确保每一次差异审计干净可复现。
+3. **异构对抗式双模型交叉审查（Adversarial Co-Review）**
+   中高风险变更（`T2–T4`）由独立于执行者的异构只读协审模型（`00-CoReview`），在限时窗口（如 `window=10m`）内锁定冻结 `candidate` 与 `tree` SHA 进行挑刺挑战，输出确定性三态裁决：`PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE`。
+4. **分层按需快速门禁 CI（Tiered Module Fast-Path CI）**
+   通过“全局 30 秒卫士 + 受影响模块快速路径 + 永不悬挂的统一汇总门禁”兼顾高并发迭代速度与主线确定性，严格拒绝将 `skipped` 测试冒充通过。
+
+---
+
+## 2. 整体拓扑架构
+
+标准四层多智能体软件工程拓扑：**Human Owner ⇄ Front-Desk Chief-of-Staff（`前台` / Async Router）⇄ `00` Dual-Controller（Active Dispatcher + Read-Only Adversarial Co-Reviewer）⇄ `01..0N` Scoped Domain Slots & Ephemeral Task Worktrees**。
 
 ```mermaid
 flowchart TD
-    H["人类负责人：目标与授权"] --> C["主控 Agent：分析、架构、协调"]
-    C --> Q["统一任务池：Issue / Project"]
-    Q --> A["模块 Agent"]
-    Q --> T["临时 Agent"]
-    Q --> D["人类开发者"]
-    A --> W["任务分支 / 独立工作环境"]
-    T --> W
-    D --> W
-    W --> P["开发、测试、Commit、PR"]
-    P --> V["CI 与独立审查"]
-    V --> R{"主控综合审查"}
-    R -->|退回修订| Q
-    R -->|通过| G["GitHub 门禁及必要人工授权"]
-    G --> M["main 稳定主线"]
-    M --> S["按需发布"]
-    M --> K["更新共享项目知识"]
-    K --> C
+    H["Human Owner（人类负责人）<br/>目标设定 · 风险裁决 · 最终合并与发布授权"]
+    F["Front-Desk Chief-of-Staff（前台总管 / Async Router）<br/>非阻塞接应 · 只读直查 · 事项看板 · 双轨协议转换"]
+
+    subgraph C00["00 · Dual-Controller（异构双主控层）"]
+        CP["00-Primary · 主调度主控<br/>架构拆解 · 契约协调 · 签发 Handoff · 合并顺序"]
+        CR["00-CoReview · 只读对抗协审<br/>异构模型 · 冻结 SHA · 限时挑战<br/>PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE"]
+    end
+
+    subgraph EXEC["执行层：独立工作树与人类协作者"]
+        S1["01..0N · 固定领域模块槽位<br/>独占写锁 · 串行复用 Worktree"]
+        ET["Ephemeral Worktrees · 临时任务工作树<br/>并行特性 · 专项排障 · 沙箱实验"]
+        HD["人类开发者<br/>自有 IDE · 同一工单与 PR 规范"]
+    end
+
+    CI["分层快速门禁 CI<br/>Tier 0 线性/脱敏卫士 · Tier 1 模块快检 · Tier 2 汇总门禁"]
+    GATE["GitHub 分支保护 + 必要人工审批授权"]
+    MAIN["main 稳定主线（纯线性历史）"]
+
+    H <-->|"Human Track：结论先行 / 决策卡"| F
+    F <-->|"Wire DSL：handoff / question / status"| CP
+    CP -->|"Wire DSL：[Handoff] + write_lock"| S1
+    CP -->|"Wire DSL：[Handoff] + write_lock"| ET
+    H -.->|"普通 IDE 模式可直连"| CP
+    S1 -->|"Wire DSL：[Receipt] / [Hold]"| CP
+    ET -->|"Wire DSL：[Receipt] / [Hold]"| CP
+    CP <-->|"Wire DSL：[Co-Review] (window=10m)"| CR
+    S1 --> CI
+    ET --> CI
+    HD --> CI
+    CI --> GATE
+    CR -->|"裁决证据"| GATE
+    CP -->|"汇总请求授权"| F
+    GATE --> MAIN
 ```
 
-主控是按需启动的协调角色，不是常驻后台进程。项目知识、任务状态和交付证据通过仓库、Issue、PR 共享。
+> **按规模弹性伸缩**：这套四层拓扑不是强制起步负担。个人脚本可用单会话；小型 MVP 可省略“前台”由人类直连单主控；当多模块高并发协作出现沟通与审查瓶颈时，再无缝开启前台异步路由与 `00` 异构双主控对抗协审。
+
+---
 
 ## 3. AI 与人类的操作边界
 
-这是本体系的核心。区分 **AI 可执行、自动化系统执行、需要人工操作或授权** 三类动作。
+区分 **AI 自主执行、CI/自动化系统执行、必须人类操作或明确授权** 三类边界，是保障工程安全的前提。
 
-### 3.1 初始化与项目改造
+### 3.1 初始化与存量项目改造
 
-| 操作 | AI | 人类 / 手动操作 |
+| 操作事项 | AI 职责 | 人类负责人职责 |
 | --- | --- | --- |
-| 确定产品目标、团队需求 | 协助分析、提出问题 | 明确目标、约束和优先级 |
-| 创建或选择目标仓库 | 有工具和授权时可创建或操作 | 提供仓库访问权限；工具不支持创建时手动创建 |
-| 审计已有项目 | 自动读取目录、Git、测试和规范，报告风险 | 提供必要访问权限 |
-| 规划目录、模块和角色 | 生成方案、列出改动与验收 | 确认重大架构决策和迁移范围 |
-| 生成 AGENTS.md、角色定义、任务模板 | 按批准方案创建、修改文件 | 审阅关键安全与权限规则 |
-| 配置工作树和开发环境 | 在工具支持及授权范围内执行 Git、初始化命令 | 提供设备、SDK、必要凭据；处理工具权限申请 |
-| 创建固定 AI 会话 | 生成名称、启动提示词及工作树映射；有编排工具时可启动 | 普通 IDE 模式下手动新建会话、选择对应工作目录、发送初始化指令 |
-| 配置 GitHub 分支保护、审批及密钥 | 可提供建议；具备管理权限及授权时可配置 | 决定权限策略；必要时在 GitHub 设置页手动配置 |
-| 验收初始化 | 执行可运行测试并记录结果 | 确认重大改造及未覆盖风险 |
+| 产品目标与架构边界 | 只读审计目录、依赖、Git 与现有测试，提出裁剪方案 | 确定业务优先级，批准目录与模块边界 |
+| 生成治理规范与角色模板 | 按批准方案生成 `AGENTS.md`、角色定义、契约目录与工单模板 | 审阅权限红线、受保护路径与脱敏要求 |
+| 配置工作树与本地环境 | 在授权目录创建模块槽位工作树，验证确定性测试命令 | 提供硬件设备、凭据配置与沙箱环境权限 |
+| 仓库保护与正式审批策略 | 输出分支保护、汇总 CI 门禁与 CODEOWNERS 建议配置 | 在托管平台拍板权限策略并完成高权限设置 |
 
-### 3.2 日常开发
+### 3.2 日常研发交付
 
-| 操作 | 默认执行者 | 说明 |
+| 阶段动作 | 默认执行主体 | 关键约束说明 |
 | --- | --- | --- |
-| 提出需求、调整优先级 | 人类 | 明确做什么及预期结果 |
-| 需求分析、规格、任务拆解 | 主控 AI | 普通单模块任务可直接由模块 AI 分析 |
-| 生成任务契约卡 | 主控或模块 AI | 写明目标、范围、依赖、验收、风险 |
-| 分配任务 / 唤醒模块会话 | 人类手动转发，或已配置的编排系统 | 普通聊天会话不能天然互相调用 |
-| 检查 Git 状态、同步主线 | 模块 AI | 已授权且具备终端和网络能力时自行执行 |
-| 创建及切换任务分支 | 模块 AI | 工作树安全、基准明确时自行执行 |
-| 创建额外 Worktree | 模块或主控 AI | 并行任务需要，遵循项目路径及资源规则 |
-| 编写代码、更新文档 | 模块 AI 或人类合作者 | 在任务范围内独立执行 |
-| 执行本地测试、Commit | 模块 AI | 如实记录失败、未执行项和风险 |
-| Push 任务分支、创建 PR | 模块 AI 或人类合作者 | 须有对应权限和授权；工具不支持时人类代操作 |
-| 自动构建、检查与测试 | CI 系统 | 需预先配置并运行，不能假设已启用 |
-| 专业审查、依赖协调 | 主控 AI / 独立审查者 | 可给出通过、退回或阻塞建议 |
-| 正式 PR 审批 | 符合仓库规则的审批身份 | 同账号下不同 AI 会话不构成独立审批 |
-| 合并 main | 获授权的维护者或主控 AI | 满足 CI、审批及用户授权后执行 |
-| 安全清理任务分支和临时工作树 | 模块 AI | 确认合并、工作区干净且无未保存成果 |
-| 正式发布、生产部署、数据库迁移、设备刷写 | 获单独授权的执行者 | 高风险操作必须由人类明确授权；必要时人工操作 |
+| 提出目标、拍板高风险决策 | 人类负责人 | 聚焦“做什么”与风险取舍，无需手敲常规 Git 命令 |
+| 状态查询与事项跟踪 | 前台总管（或主控） | 只读直查秒回，不在前台会话克隆仓库或跑构建 |
+| 需求拆解、契约设计与派单 | `00-Primary` 主调度 | 签发紧凑英文 `[Handoff]`，明确 `base` SHA、写锁与验收命令 |
+| 分支创建、编码、测试与提交 | `01..0N` 槽位 / 临时工作树 | 纯线性单父历史（`merges == 0`），如实报告 `passed/failed/skipped` |
+| 异构交叉挑战审计 | `00-CoReview` 只读协审 | 锁定冻结 `candidate` / `tree` SHA，限时输出三态裁决，严禁改代码 |
+| 自动化构建与回归验证 | 分层门禁 CI | 按变更模块触发快检，由统一汇总门禁上报必选状态 |
+| 正式 PR 审批与合并 `main` | 符合规则的审批身份 / 获授权主控 | **同账号多 AI 会话不构成 GitHub 独立人工审批**；合并须获明确授权 |
+| 生产发布、数据迁移、固件刷写 | 获单独专项授权的执行者 | `T4` 级高危动作，必须具备回滚验证与人工逐次批准 |
 
-### 3.3 普通 IDE 模式下，人类实际需要做什么？
+### 3.3 普通 IDE 模式 vs. 多智能体编排模式
 
-日常通常只需要：
+- **普通单机 IDE 模式**：本模板本身是纯文档与协议规范，安装后不会自动在后台产生守护进程。人类只需在 IDE 中按角色打开几个固定工作树会话，复制粘贴主控生成的 `[Handoff]` 与模块输出的 `[Receipt]` 即可高效运转。
+- **多智能体编排模式**：在支持子代理调度、工作树管理与消息路由的编排平台中，前台与 `00` 双主控可自动通过 `--body-file` 异步收发 Wire DSL 报文，人类只需在主对话看看板、批决策卡。
 
-1. 提出需求，选择优先级，批准必要的方案及风险。
-2. 将主控生成的工单发送到相应模块会话（或直接给模块提出明确的小需求）。
-3. 模块完成后，将 PR 地址、工单号或交付报告发给主控审查。
-4. 处理权限申请、必要的独立审批，以及主控提出的合并或发布授权请求。
-5. 遇到真实设备、生产系统或工具无法处理的问题时提供必要人工操作。
+---
 
-代码开发、分支切换、测试、提交、PR 生成、文档维护等，应尽可能由具备权限的 AI 执行，不要求人类逐条输入 Git 命令。
+## 4. 角色拓扑与会话职责
 
-**这里的“自动”指 AI 收到任务后可以自行执行，不代表本模板安装后就具备后台监控、自动唤醒、跨会话通信或自动调度功能。** 若没有对应工具能力，不能宣称任务已被自动分发或完成。
+| 层级 / 编号 | 角色名称 | 读写属性 | 核心职责示例 |
+| --- | --- | --- | --- |
+| **入口层** | `前台` · Front-Desk | 只读直查 + 事项管理 | 人类非阻塞对话入口、秒查 PR/CI/工单、双轨协议翻译、收集人工授权 |
+| **`00-Primary`** | 项目 · 主调度主控 | 协调 / 授权下集成 | 架构规划、风险定级（`T0–T4`）、跨模块契约、签发 `[Handoff]`、统筹合并顺序 |
+| **`00-CoReview`** | 项目 · 只读对抗协审 | **严格只读** | 异构模型交叉挑战冻结 SHA，核查越界、契约回归、并发漏洞与测试诚实性 |
+| **`01`** | 项目 · 客户端槽位 | 槽位独占写锁 | 移动端 / 桌面端 / Web 前端交互与状态管理 |
+| **`02`** | 项目 · 核心服务与 AI | 槽位独占写锁 | 后端 API、模型推理管线、存储与异步任务 |
+| **`03`** | 项目 · 硬件与边缘端 | 槽位独占写锁 | 固件、通信协议栈、设备侧集成（纯软件项目可裁剪） |
+| **`04`** | 项目 · 平台与工程效能 | 槽位独占写锁 | CI/CD 分层门禁、构建脚本、可观测性与运维工具 |
+| **`Ephemeral`** | 临时任务 `#ID` | 独立临时写锁或只读 | 槽位正忙时的并行特性、紧急 Bug 修复、沙箱实验或专项安全审计 |
 
-## 4. 会话组织与职责
+**固定角色不等于绑定聊天记录。** 任何会话上下文膨胀或重启后，新会话只需读取根 `AGENTS.md`、对应角色文件、接口契约与最新工单/PR 状态即可无损接续。
 
-### 小团队示例：1 主控 + 4 模块 + N 临时
+角色模板详见：[前台总管](docs/agents/FRONT_DESK.md)、[双主控与协审](docs/agents/CONTROLLER.md)、[固定模块槽位](docs/agents/MODULE.md)、[临时工作树与审查](docs/agents/TEMPORARY.md)、[初始化提示词指南](docs/agents/README.md)。
 
-| 编号 | 会话名称 | 职责示例 |
-| --- | --- | --- |
-| 00 | 项目 · 主控 | 产品规划、架构、任务调度、跨模块协调、统一 PR 审查 |
-| 01 | 项目 · 客户端 | 移动端、桌面端、UI/UX、客户端业务 |
-| 02 | 项目 · AI 与云服务 | 模型、后端 API、数据库、同步与存储 |
-| 03 | 项目 · 硬件与设备 | 硬件、固件、通信、设备测试 |
-| 04 | 项目 · 平台与工程 | 网站、管理平台、开发工具、CI/CD、运维 |
-| N | 项目 · 临时任务 #ID | 并行开发、实验、Bug 修复、独立质量审查 |
+---
 
-这不是固定的组织人数。纯软件项目可以去掉硬件角色；单一角色也能覆盖多个目录。
+## 5. 槽位写锁、Worktree 与纯线性分支
 
-| 项目规模 | 推荐配置 |
-| --- | --- |
-| 小工具、个人脚本 | 单会话、基础 Git 与测试 |
-| 小型 MVP | 主控兼开发，按需增加 1–2 个角色 |
-| 多模块产品 | 1 主控 + 2–5 模块角色 + 临时任务 |
-| 多团队、高风险产品 | 按业务域和权限分层，独立审查与更严格门禁 |
-
-**固定角色不等于固定聊天记录。** 会话上下文膨胀时可以重新创建会话，通过角色文件、任务记录、代码及文档恢复职责。主控和模块会话均按需运行。
-
-角色文件应声明身份、负责范围、禁止范围、接口依赖、开发命令、测试要求、权限、任务流程、交付格式和异常处理。
-
-详见：[主控](docs/agents/CONTROLLER.md)、[模块](docs/agents/MODULE.md)、[临时执行与审查](docs/agents/TEMPORARY.md)、[初始化指南](docs/agents/README.md)。
-
-## 5. Worktree 与分支
-
-| 概念 | 通俗理解 |
-| --- | --- |
-| Git 仓库 | 共享的全部代码历史与版本 |
-| main | 项目稳定成果 |
-| Branch | 某项任务的独立开发路线 |
-| Worktree | 实际工作的独立目录 |
-| 会话 | 执行任务的工作上下文 |
-| Commit | 已记录的阶段成果 |
-| PR | 申请将成果集成至主线 |
-
-常用模块会话可以复用固定工作树，完成一个任务后切换到新任务分支。需要并行执行时创建额外临时工作树。固定工作树不是强制要求，也不需要给每个人或每个角色建立永久业务分支。
+多智能体并行开发依赖 **Git Worktree 物理目录隔离 + 槽位独占写锁 + 纯线性单父变基**：
 
 ```text
-Development/
-├── project/             # 主工作树：main
-├── project-client/      # 固定工作树：feat/client-search
-├── project-service/     # 固定工作树：fix/service-sync
-└── project-experiment/  # 临时工作树：experiment/new-model
+<WORKTREE_ROOT>/
+├── project-main/              # 只读参考主树或受控集成区：main
+├── project-slot-01-client/    # 固定槽位 01（write_lock=exclusive:slot-01）：feat/offline-queue
+├── project-slot-02-service/   # 固定槽位 02（write_lock=exclusive:slot-02）：fix/token-replay
+├── project-coreview-ro/       # 只读协审沙箱（mode=read_only）：detached HEAD @ candidate SHA
+└── project-ephemeral-t108/    # 临时并行工作树（合入后即销毁）：chore/fast-ci-filter
 ```
 
-一个工作树同时只能检出一个分支（或处于 detached HEAD）；同一分支默认不能同时被多个工作树检出。多个工作树共享 Git 对象和分支信息，但各自拥有工作文件、HEAD 和暂存区。
+### 关键 Git 铁律
 
-在已确认干净、无未完成任务的工作树中，AI 可以自行执行（示例）：
+1. **先验干净再动手**：切换或新建分支前必跑 `git status --short` 与 `git worktree list`。若发现来源不明的未提交脏改动，**立即停手并上送 `[Hold]`**，严禁擅自执行 `git stash`、`git reset --hard` 或 `git clean -fd` 销毁现场。
+2. **纯线性单父历史（Zero Merge Commits in Feature Branches）**：
+   ```bash
+   git fetch origin
+   git switch -c feat/token-replay origin/main
+   # 同步主线推进时只允许线性变基，禁止在任务分支 git merge origin/main：
+   git fetch origin && git rebase origin/main
+   # 交付前硬校验（输出必须为 0）：
+   git rev-list --count --merges origin/main..HEAD
+   git diff --check origin/main..HEAD
+   ```
+3. **安全回收机制**：仅当确认 PR 已合入 `main`（Squash merge 须通过 `gh pr view` 与树差异确认，不可仅凭祖先关系判断）且无未保存产物时，才回收任务分支和临时工作树；固定槽位目录受保护不可误删。
 
-```bash
-git status --short
-git worktree list
-git fetch origin
-git switch -c feat/client-search origin/main
+---
+
+## 6. 模型之间怎么沟通：双轨协议与紧凑 Wire DSL
+
+这是多智能体工程化落地最关键的分水岭。完整规范与全套可复制模板见 **[docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md)**。
+
+### 6.1 双轨沟通原则（Dual-Track Communication）
+
+- **对人类负责人（Human Track）**：采用**结论先行 + 直观自然语言 + 结构化表格/可视化状态看板 + 清晰决策选项**。严禁把成屏的机器键值缩写直接丢给人类阅读。
+- **对跨模型智能体（Wire Track：Claude / Codex / Gemini / 子代理）**：**彻底废除一切客套寒暄（"Sure!", "Thanks for the update!"）与自然语言长散文**，统一采用**纯英文紧凑 `key=value` + 两空格缩进块工程 DSL（Wire Protocol）**。不依赖脆弱的深层 JSON 转义或黑盒压缩器，任何主流大模型均可原生零歧义读写，同时完整保留否定边界、SHA 证据与回滚约束。
+
+### 6.2 消息语义三态与零空回执纪律
+
+| 消息类型 | 核心语义 | 是否唤醒对方 | 防风暴铁律 |
+| --- | --- | --- | --- |
+| **`handoff`** | 移交执行权（派单契约、写锁授予、交付 `Receipt`、阻塞上报 `Hold`） | **唤醒** | 接单即静默开干，未完工且无阻塞前不回消息 |
+| **`question`** | 阻塞询问（缺失契约裁决、限时对抗协审 `Co-Review`） | **唤醒** | 仅回复裁决结论与实证，不寒暄不发散 |
+| **`status`** | 单向状态增量记录（写入共享事项/工单面板） | **绝不唤醒** | **单向知会，严禁索要或产生任何回复** |
+
+> **零空回执铁律（Zero-Empty-Ack）**：跨智能体通道中**严禁发送 `"Got it"`、`"Thanks"`、`"Acknowledged"`、`"Received"` 等空确认消息**，彻底消灭多 Agent 循环礼貌唤醒风暴。
+
+### 6.3 标准 Wire DSL 四大核心报文速览
+
+以下示例均使用通用占位 SHA（如 `11111111...`）与示例槽位 `slot=12`：
+
+#### (1) `[<id>][Handoff]` — 任务派发与硬护栏
+
+```text
+[T-104][Handoff]
+type=handoff
+slot=12
+ref=issue-104
+risk=T2
+branch=feat/token-refresh-guard
+base=1111111111111111111111111111111111111111
+write_lock=exclusive:slot-12
+scope_allow=services/auth/**,contracts/auth-v2.yaml,tests/auth/**
+scope_deny=services/billing/**,infra/prod/**,.github/workflows/**
+guards:
+  - clean worktree required; never stash/reset/clean unknown dirty files
+  - pure linear history: git rev-list --merges base..HEAD == 0
+  - skipped tests do NOT count as passed; zero secrets/PII/host-IPs
+steps:
+  - implement replay guard per contracts/auth-v2.yaml#L45-L82
+  - add concurrent replay and clock-skew unit tests
+accept:
+  - cmd: npm --prefix services/auth run lint -> exit 0
+  - cmd: npm --prefix services/auth test -- --runInBand -> failed=0
+  - cmd: git diff --check 1111111111111111111111111111111111111111..HEAD -> exit 0
+output=Receipt | Hold
 ```
 
-额外并行任务可使用：
+#### (2) `[<id>][Co-Review]` — 高风险限时脱敏对抗协审
 
-```bash
-git fetch origin
-git worktree add -b fix/service-sync ../project-sync origin/main
+```text
+[T-104][Co-Review]
+type=question
+role=adversarial_co_reviewer
+mode=read_only
+slot=12
+window=10m
+ref=issue-104 PR#48
+base=1111111111111111111111111111111111111111
+prev=2222222222222222222222222222222222222222
+candidate=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
+local_checks:
+  - services/auth lint: exit 0
+  - services/auth unit: passed=24 failed=0 skipped=1 (optional_hsm)
+closure:
+  - resolved concurrent refresh race flagged on prev=22222222 via atomic CAS rotation
+review=CAS atomicity, v1 client backward compatibility, error log token redaction
+diff=git diff 1111111111111111111111111111111111111111..3333333333333333333333333333333333333333
+integrity=worktree_clean,merges=0,scope_within_allowlist,desensitized=true
+output=PASS|BLOCKED (PASS_BOUNDED|BLOCKING|INSUFFICIENT_EVIDENCE) + findings + evidence
 ```
 
-实际路径和远程基准由项目决定。任务依赖尚未合并的 PR 时，需要主控明确基准。旧任务未结束或工作树有未提交代码时，禁止擅自 reset、stash、clean、覆盖或强删。
+#### (3) `[<id>][Receipt]` — 完工交付压缩回执
 
-任务合并后才安全清理分支和临时工作树；固定工作树可保留复用。Squash merge 需结合 PR 合并状态及变更核验，不能仅依据提交祖先关系。
+```text
+[T-104][Receipt]
+type=handoff
+slot=12
+ref=issue-104 PR#48
+status=ready_for_review
+branch=feat/token-refresh-guard
+base=1111111111111111111111111111111111111111
+head=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
+merges=0
+files_changed=4
+checks:
+  - npm --prefix services/auth run lint -> exit 0
+  - npm --prefix services/auth test -- --runInBand -> passed=24 failed=0 skipped=1 (skipped_not_counted_as_pass)
+unverified:
+  - physical HSM PKCS#11 signing skipped locally; requires staging hardware runner
+deps_and_order:
+  - merge before client PR#49 consumes refresh_v2 contract
+rollback:
+  - stateless check; git revert 3333333333333333333333333333333333333333 restores v1 flow
+next=await_00_co_review_and_owner_merge_grant
+```
 
-## 6. 日常工作流
+#### (4) `[<id>][Hold]` — 实测门禁拦截与根因上报
 
-### 主控 AI
+```text
+[T-104][Hold]
+type=handoff
+slot=12
+ref=issue-104 PR#48
+status=blocked
+failed_stage=pre_rebase_integrity_gate
+observed=origin/main moved to 5555555555555555555555555555555555555555 changing contracts/auth-v2.yaml
+inferred=upstream renamed rotation_window_sec to grace_period_ms, conflicting with current spec
+expected=reconciled field name before rebasing slot-12
+action=HOLD_REBASE_AND_PUSH
+resume=controller confirms adopting grace_period_ms on base=55555555
+evidence=git log --oneline 11111111..55555555 -- contracts/auth-v2.yaml
+```
 
-读取最新项目状态 → 接收需求 → 分析影响 → 拆解工单 → 协调模块与依赖 → 审查 PR → 确定合并顺序 → 请求必要授权 → 合并或交由获授权维护者合并 → 更新项目状态。
+### 6.4 传输安全与脱敏铁律
 
-### 模块 AI
+1. **多行报文强制走无 BOM UTF-8 临时文件（`--body-file`）**：凡通过 CLI 发送跨模型消息、派发规格或写入 Issue/PR 评论，多行文本一律写入系统临时目录下的 **UTF-8 without BOM** 文件，通过 `--body-file` / `--text-file` 传参并在发送后**立即删除（阅后即删）**；严禁在 Shell 双引号或反引号中直接内联拼接报文，根绝 `$(...)` 命令求值污染与跨平台乱码。
+2. **零密钥与零隐私红线**：跨模型载荷与仓库文档严禁出现任何真实密钥、Token、生产用户隐私（PII）、真实设备号、内网 IP 或个人本地绝对路径。
 
-接收工单 → 阅读角色与模块规范 → 检查工作树 → 同步基准 → 创建任务分支 → 开发 → 测试 → Commit → 授权后 Push/PR → 交付报告 → 响应审查 → 确认合并 → 安全清理。
+---
 
-### 临时 AI
+## 7. 日常工作流与任务分级
 
-接收专项任务 → 建立必要隔离环境 → 开发或独立审查 → 交付 PR 或审查报告 → 确认成果保留 → 清理环境并归档。
+### 角色协同闭环
 
-### 人类合作者
+- **前台总管**：接应人类目标 → 建立跟踪事项 → 秒回轻量只读查询 / 将研发任务转交 `00-Primary` → 将最终待拍板决策卡呈报人类。
+- **`00-Primary` 主调度**：核查主线 SHA 与契约 → 风险定级（`T0–T4`）→ 签发 `[Handoff]` → 收集 `[Receipt]` → 对 `T2–T4` 发起异构 `[Co-Review]` → 汇总绿灯证据申请人工授权合入。
+- **`01..0N` 槽位 / 临时工作树**：静默接单 → 校验干净工作区与独占写锁 → 纯线性建分支开发实测 → 回传 `[Receipt]`（遇阻立停报 `[Hold]`）→ 合入后安全清理。
+- **`00-CoReview` 只读协审**：锁定冻结 `candidate` / `tree` SHA → 10 分钟窗口内独立挑刺 → 输出 `PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE`。
 
-使用自己的电脑、IDE 或 AI 工具，按同一工单、分支、测试、PR 和审查流程贡献。无需加入固定 AI 会话。
+### 任务风险分级（`T0–T4`）
 
-任务状态：Backlog → Ready → In progress → Review → Done；有阻塞时进入 Blocked。统一在共享任务系统记录负责人、依赖、分支、PR 和阻塞原因。
-
-明确的单模块需求可直达模块负责人；重大、跨模块或高风险需求交给主控。避免主控成为所有微小修改的瓶颈。
-
-### Agent 间通信效率
-
-默认使用键值对与简洁技术英语（Key-Value + Telegraphic English），通过可访问的上下文引用和状态增量减少重复消息。优化完成有效任务的总 Token、延迟与返工成本，而非追求最短消息；不得增加模型理解负担或遗漏关键语义、安全边界和验证证据。详见 [Agent 间高效通信](docs/agents/README.md#agent-间高效通信)。
-
-## 7. 任务分级
-
-| 级别 | 示例 | 最低要求 |
+| 级别 | 典型场景 | 最低治理与审查要求 |
 | --- | --- | --- |
-| T0 | 文案、样式、低风险局部修复 | 明确范围、针对性测试、遵守主线保护 |
-| T1 | 普通单模块功能 | 工单、任务分支、测试、PR |
-| T2 | 复杂功能、模型更换、重构 | 需求规格、实现计划、独立审查 |
-| T3 | 跨模块协议变化 | 主控协调、契约先行、集成测试、合并顺序 |
-| T4 | 生产、数据迁移、固件发布、安全敏感操作 | 人工明确授权、回滚方案、实际环境验收 |
+| **T0** | 文案、样式微调、极低风险局部小修 | 明确路径范围、针对性快检、遵守主线分支保护 |
+| **T1** | 普通单模块功能或常规 Bug 修复 | 任务卡、独立分支、模块实跑测试（`skipped` 不计通过）、PR |
+| **T2** | 复杂模块特性、核心状态机重构 | 规格说明、纯线性历史、**`00-CoReview` 异构只读对抗协审** |
+| **T3** | 跨模块协议变化、公共契约演进 | `00-Primary` 统筹、契约先行、跨模块集成测试、异构协审与合并顺序控制 |
+| **T4** | 生产部署、数据库迁移、固件发布、鉴权核心 | 人工专项授权、异构对抗协审、已验证回滚预案、真实/预发环境验收 |
 
-复杂任务使用规格驱动：需求规格 → 技术方案 → 任务拆解 → 实现 → 验证。任务风险不以代码行数判断；T0 也不能绕过权限与分支保护。
+详见 [WORKFLOW.md](docs/standards/WORKFLOW.md)、[TASK.md](docs/templates/TASK.md)、[HANDOFF.md](docs/templates/HANDOFF.md)。
 
-工单至少明确目标、负责人、允许修改范围、依赖、基准、验收命令和安全限制。交付至少包含 Commit SHA、PR（如已创建）、测试结果、未执行项和遗留风险。
+---
 
-参见 [任务卡](docs/templates/TASK.md)、[交付报告](docs/templates/HANDOFF.md)、[工作流规范](docs/standards/WORKFLOW.md)。
+## 8. 文件结构与知识单一事实源
 
-## 8. 文件结构与知识管理
-
-下面是目标项目可采用的示例结构，不是本模板仓库的实际目录，也不是强制迁移要求。
+以下是目标业务项目接入本规范后的推荐结构示例（按需裁剪，非强制搬迁模板）：
 
 ```text
 Project/
 ├── README.md
-├── AGENTS.md               # 全局规则与知识导航
-├── CONTRIBUTING.md         # 人类协作规则
-├── apps/                   # 按实际业务划分
-├── services/
-├── contracts/              # 跨模块接口契约
+├── AGENTS.md                   # 全局红线与导航入口（保持精简）
+├── CONTRIBUTING.md             # 人类与 AI 统一贡献规则
+├── apps/                       # 客户端或前端应用
+├── services/                   # 后端或 AI 服务模块
+├── contracts/                  # 跨模块共享 API / Schema / 协议契约
 ├── docs/
-│   ├── agents/              # 持久化角色
-│   ├── architecture/        # 架构、模块依赖、数据流
-│   ├── standards/           # 工程规范
-│   ├── roadmap/             # 路线与里程碑
-│   ├── adr/                 # 架构决策
-│   └── runbooks/            # 开发、测试、运维和回滚
-├── scripts/                # 按需提供统一开发命令
-└── .github/                # Issue、PR、CI
+│   ├── agents/                 # 前台、00 双主控、01..0N 模块槽位角色定义
+│   ├── architecture/           # 架构拓扑、模块依赖方向、核心数据流
+│   ├── standards/              # 工作流、分层门禁 CI、跨模型 Wire DSL 协议
+│   ├── adr/                    # 架构决策记录（ADR）
+│   └── runbooks/               # 环境自检、迁移、发布与一键回滚手册
+├── scripts/                    # 确定性门禁检查与并行工作树辅助脚本
+└── .github/                    # Issue/PR 双轨模板与分层快速门禁 Workflows
 ```
 
-根 AGENTS.md 应精简，主要提供全局约束与导航；模块 AGENTS.md 负责具体技术要求；角色文件负责工作职责。详细知识保留在唯一事实来源，不重复维护。任务实时状态保存在 Issue/PR 或项目选定的任务系统。
+**单一事实源原则**：全局规则放根 `AGENTS.md`（仅导航与硬红线），模块局部构建与测试放模块 `AGENTS.md`，跨模块接口放 `contracts/`，实时进展放 Issue/PR/事项面板，绝不在多处复制粘贴同一份事实。
 
-Monorepo 适合强耦合、小团队的多模块项目；多仓库适合严格权限隔离、独立交付和明确边界。两者都可以应用本体系，不应机械搬迁现有代码。
+---
 
-## 9. 工程质量与权限
+## 9. 分层门禁 CI、工程质量与权限
 
-Harness Engineering 强调把重要规则变成可验证、可执行的工程约束。
+Harness Engineering 要求把“提示词约定”落实为**自动化门禁与权限边界**：
 
-| 领域 | 实践 |
+| 维度 | 可执行工程约束 |
 | --- | --- |
-| 架构 | 模块依赖检查、接口契约测试、ADR |
-| 环境 | 锁定工具链，提供真实 setup/dev/check/build 命令 |
-| 隔离 | Worktree 加上独立端口、数据库、缓存策略、设备资源管理 |
-| 质量 | 模块测试、集成测试、必要的性能与设备测试 |
-| CI | 受影响模块检查、统一合并门禁、明确跳过原因 |
-| 权限 | 最小权限、主线保护、独立审批、密钥和生产隔离 |
-| 发布 | 版本管理、兼容矩阵、监控、备份和回滚 |
+| **Tier 0 全局卫士（< 30s）** | 校验 `merges == 0` 纯线性历史、`git diff --check`、密钥/隐私词扫描、修改路径越界拦截 |
+| **Tier 1 模块快速路径** | 基于变更图谱仅跑受影响模块及其契约下游的 lint / typecheck / unit 测试，极速反馈 |
+| **Tier 2 统一汇总门禁** | 常驻 `ci-gate` 汇总所有受影响 Tier 1 结果作为唯一必选分支保护检查，杜绝路径过滤导致 PR 永久悬挂 |
+| **测试诚实性** | 强制拆分 `passed / failed / skipped`，严禁把 `skipped` 计入通过；核心用例跳过直接判定证据不足 |
+| **并行资源隔离** | 多槽位并发测试隔离端口、数据库文件与硬件句柄，严禁争抢固定本地端口 |
+| **真实权限隔离** | `AGENTS.md` 与 Wire DSL 不是安全沙箱；主线保护、密钥隔离与独立审批必须由托管平台与系统权限强制执行 |
 
-AGENTS.md 只是行为指导，并不是权限控制。Worktree 也不会限制 AI 访问其他目录或隔离运行资源。需要使用实际沙箱、仓库权限、GitHub Rulesets、CI 和凭据管理落实关键限制。
+详见 [HARNESS.md](docs/standards/HARNESS.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-主控的 AI 审查不代替 GitHub 正式审批。同一账号下的多个 AI 会话不是多个独立审查身份。通过审查不等于已合并，合并也不等于已发布。
+---
 
-未运行的测试必须注明未验证。禁止擅自推送、合并、操作生产、刷写设备、执行破坏性命令；所有动作以项目实际授权为准。
+## 10. 快速开始（Quick Start）
 
-详见 [HARNESS.md](docs/standards/HARNESS.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。
+### A. 新项目初始化或存量项目接入
 
-## 10. 快速开始
-
-### A. 新项目或已有项目接入
-
-**人类操作：** 打开目标项目的 AI IDE 会话，提供本仓库地址，发送以下指令。
+打开目标项目的 AI 会话，发送以下指令（先只读审计出方案，获批后再动手）：
 
 ```text
-请读取我的 AI 工程管理规范：
+请读取 AI 工程治理与多智能体通信模板：
 https://github.com/LightningFlashEvE/AI-Engineering-Template
 
-先读取 README.md、AGENTS.md、BOOTSTRAP.md 和相关规范。
-审计目标项目的结构、技术栈、Git 状态、已有规则、测试、
-部署和安全限制，提出适合项目规模的实施方案。
-
-明确模块、角色、工作树、任务流程、接口契约、测试和权限。
-列出哪些操作由 AI 自动执行，哪些需要我手动完成或批准。
-保留已有有效设施，不机械照搬模板，不擅自进行破坏性迁移。
-经我批准后，在授权范围内实施并报告真实验收结果。
-同时提供各角色的会话名称、工作目录和初始化提示词。
+依次阅读 README.md、AGENTS.md、BOOTSTRAP.md 及 docs/standards/WIRE_PROTOCOL.md。
+先以严格只读方式审计当前项目的目录结构、技术栈、模块耦合、Git 状态、
+现有测试命令与 CI 配置，输出适合本项目规模的裁剪接入方案：
+1. 推荐采用的角色拓扑（是否需要前台、00 双主控及具体模块槽位划分）；
+2. 各槽位的允许修改路径（scope_allow）、受保护路径与工作树隔离约定；
+3. 分层快速门禁 CI 与纯线性历史落地方案；
+4. 明确列出哪些文件将由 AI 生成、哪些权限设置需我手动批准或配置。
+保留项目已有有效设施，不擅自做破坏性迁移。待我批准方案后再实施。
 ```
 
-**AI 执行：** 读取模板和项目 → 输出审计与实施方案 → 获授权后生成项目规范、角色文件、工单模板及必要脚本/工作树 → 验证并报告结果。
+### B. 初始化模块槽位与异构只读协审会话
 
-**人类确认：** 选择适合项目的角色数量、批准迁移和安全边界；完成工具无法操作的权限、凭据、仓库设置与会话创建。
+项目规范生成后，按 [docs/agents/README.md](docs/agents/README.md) 中的标准提示词初始化 `00-Primary`、`00-CoReview`（选用异构模型）及 `01..0N` 槽位会话。
 
-完整初始化见 [BOOTSTRAP.md](BOOTSTRAP.md)。
+### C. 作为上游规范库持续跟进
 
-### B. 初始化固定角色会话
+业务仓库应维护裁剪后的自身规范，并在文档中记录所参考的本模板版本或 Commit SHA；升级规范时通过差异审阅与 PR 按需引入，避免上游模板直接覆盖业务专属红线。
 
-项目规范建立后，普通 IDE 需要人类为所需角色新建会话、选择正确工作目录，再发送 AI 生成的初始化提示词。例如：
+---
 
-```text
-你是本项目的【01 · 客户端】模块负责人。
-读取根 AGENTS.md、对应角色文件、所辖模块 AGENTS.md、
-相关架构文档和接口契约。
-检查工作目录、Git 状态、当前任务、权限和实际测试命令。
-报告你的职责、允许修改范围、当前环境及待处理事项。
-收到新任务后按项目工作流自行管理任务分支、开发、测试、
-Commit 和授权后的 PR；不得自行合并主线或越权操作。
-初始化阶段不要擅自启动开发任务。
-```
+## 11. 端到端完整协作示例
 
-角色文件应由初始化 AI 按项目生成；本仓库提供通用模板而不是每个项目的实际配置。若 IDE 不自动加载 AGENTS.md，必须在初始化指令或工具配置中明确读取。
+假设一个多模块产品需要“升级鉴权刷新令牌防重放契约，并同步更新服务端与客户端”（`T3` 跨模块任务）：
 
-### C. 将本仓库作为上游规范库
-
-目标项目保留自己的规范和实际配置，不应让上游变化自动覆盖本地规则。可在项目文档记录采用的上游 commit SHA 或版本，升级时审查差异、选择适用规则，再通过 PR 更新。
-
-## 11. 完整协作示例
-
-以一个具有客户端、AI 服务和设备固件的产品为例，需求是更换语音识别模型并更新客户端接口。
-
-| 步骤 | 谁来执行 | 实际操作 |
+| 步骤 | 执行角色 | 通信轨道与实际动作 |
 | --- | --- | --- |
-| 1 | 人类 | 告诉主控目标：提升识别效果并控制成本 |
-| 2 | 主控 AI | 分析影响，制定模型评测标准，拆出接口、模型、客户端任务 |
-| 3 | 人类或已配置编排系统 | 将相应任务卡转交 AI 与云服务、客户端会话 |
-| 4 | 模块 AI | 检查固定工作树，从已确认基准创建任务分支，独立开发 |
-| 5 | 模块 AI | 执行模型对比、单元测试、接口测试，Commit；授权后创建 PR |
-| 6 | CI / 独立审查者 | 验证真实测试证据与兼容性；失败则返回修改 |
-| 7 | 人类或编排系统 | 把已就绪 PR 通知主控（无自动通知能力时手动转交） |
-| 8 | 主控 AI | 检查依赖，确定接口、实现及客户端的合并顺序；必要时改为一个跨模块 PR |
-| 9 | 人类 / 获授权维护者 | 满足正式审批与 CI 后授权合并；主控有权限时可代为执行 |
-| 10 | 模块 AI | 核对合并状态，清理任务分支，保留固定工作树，更新文档 |
+| 1 | **人类负责人** | 在主会话告知前台：“升级刷新令牌防重放机制，保持旧版客户端 7 天兼容期。” |
+| 2 | **前台总管** | 秒建跟踪事项，不阻塞主对话；通过 `--body-file` 向 `00-Primary` 发送 `handoff` 请求架构拆解。 |
+| 3 | **`00-Primary` 主控** | 制定 `contracts/auth-v2.yaml` 变更方案，签发两个紧凑 `[Handoff]` 报文：先派槽位 `02`（服务端+契约），再排槽位 `01`（客户端适配）。 |
+| 4 | **`02` 服务端槽位** | 静默接单（不发 `"Got it"`），校验工作区干净与 `write_lock=exclusive:slot-02`，基于 `base` SHA 纯线性开发并实跑单测，提交 PR#48 并回传 `[Receipt]`（`passed=24 failed=0 skipped=1`）。 |
+| 5 | **`00-CoReview` 协审** | 收到 `[Co-Review]`（`window=10m`），只读核验冻结 `candidate` 与 `tree` SHA，确认 CAS 原子性与旧版兼容逻辑完备，返回 `PASS_BOUNDED`。 |
+| 6 | **分层门禁 CI** | Tier 0 确认 `merges == 0` 且零隐私词泄漏；Tier 1 跑通鉴权与契约快检；Tier 2 `ci-gate` 汇总绿灯。 |
+| 7 | **前台 ⇄ 人类负责人** | 前台向人类呈报三行结论摘要、PR#48 链接、未测边界（物理 HSM 留待预发）与合并确认选项；人类批准合入。 |
+| 8 | **合入与续接** | PR#48 线性合入 `main`；`00-Primary` 基于最新 `main` SHA 解锁派发槽位 `01` 客户端任务，槽位 `02` 清理已合并分支回到干净待命态。 |
 
-同一时间，人类合作者可以提交独立的固件修复 PR。该 PR 与 AI 提交的 PR 一样接受统一审查和门禁，无需使用你的 AI 会话。
+---
 
-## 12. 模板索引
+## 12. 仓库文档与模板索引
 
-| 文件 | 作用 |
+| 文件 | 用途 |
 | --- | --- |
-| [AGENTS.md](AGENTS.md) | 全局原则与导航 |
-| [BOOTSTRAP.md](BOOTSTRAP.md) | 新项目初始化和存量改造 |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | 人类与 AI 统一协作 |
-| [docs/agents/README.md](docs/agents/README.md) | 角色组织、通信与会话初始化 |
-| [CONTROLLER.md](docs/agents/CONTROLLER.md) | 主控职责 |
-| [MODULE.md](docs/agents/MODULE.md) | 模块角色模板 |
-| [TEMPORARY.md](docs/agents/TEMPORARY.md) | 临时执行及审查 |
-| [WORKFLOW.md](docs/standards/WORKFLOW.md) | 任务、Git、PR 和发布流程 |
-| [HARNESS.md](docs/standards/HARNESS.md) | 可执行约束、环境与验收 |
-| [PROJECT_PROFILE.md](docs/templates/PROJECT_PROFILE.md) | 项目配置模板 |
-| [TASK.md](docs/templates/TASK.md) | 任务契约卡 |
-| [HANDOFF.md](docs/templates/HANDOFF.md) | 交付报告 |
-| [ADR.md](docs/templates/ADR.md) | 架构决策记录 |
-| [Issue 模板](.github/ISSUE_TEMPLATE/task.md) | 工单入口 |
-| [PR 模板](.github/pull_request_template.md) | 审查与交付入口 |
+| [AGENTS.md](AGENTS.md) | 根治理总纲、核心红线与全局导航 |
+| [BOOTSTRAP.md](BOOTSTRAP.md) | 新项目初始化与存量项目渐进改造指南 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 人类合作者与 AI 统一协作规范 |
+| [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md) | **模型间双轨通信协议、三态防风暴纪律与紧凑 Wire DSL 报文模板全集** |
+| [docs/standards/WORKFLOW.md](docs/standards/WORKFLOW.md) | 任务分级（`T0–T4`）、槽位写锁、纯线性 Git 与对抗协审流程 |
+| [docs/standards/HARNESS.md](docs/standards/HARNESS.md) | 分层按需快速门禁 CI、多工作树资源隔离与可执行工程约束 |
+| [docs/agents/README.md](docs/agents/README.md) | 四层角色拓扑总览与标准会话初始化提示词 |
+| [docs/agents/FRONT_DESK.md](docs/agents/FRONT_DESK.md) | 前台总管（主会话非阻塞路由与只读直查）角色模板 |
+| [docs/agents/CONTROLLER.md](docs/agents/CONTROLLER.md) | `00` 异构双主控（主调度 + 只读对抗协审）角色定义 |
+| [docs/agents/MODULE.md](docs/agents/MODULE.md) | `01..0N` 固定领域模块槽位角色模板 |
+| [docs/agents/TEMPORARY.md](docs/agents/TEMPORARY.md) | 临时任务工作树与临时独立只读审查者模板 |
+| [docs/templates/PROJECT_PROFILE.md](docs/templates/PROJECT_PROFILE.md) | 目标项目配置画像模板 |
+| [docs/templates/TASK.md](docs/templates/TASK.md) | 双轨任务契约卡模板（Human Track + `[Handoff]`） |
+| [docs/templates/HANDOFF.md](docs/templates/HANDOFF.md) | 双轨交付报告模板（Human Track + `[Receipt]`） |
+| [docs/templates/ADR.md](docs/templates/ADR.md) | 架构决策记录（ADR）模板 |
+| [.github/ISSUE_TEMPLATE/task.md](.github/ISSUE_TEMPLATE/task.md) | GitHub 工单模板 |
+| [.github/pull_request_template.md](.github/pull_request_template.md) | GitHub PR 审查与诚实测试证据模板 |
 
-## 13. 演进与项目状态
+---
 
-推荐分阶段使用：
+## 13. 演进路线与项目状态
 
-- 第一阶段：人工提出和转发任务，AI 自主管理开发，统一文档、分支、PR 和审查。
-- 第二阶段：将关键约束落实到自动化测试、CI、环境管理和独立 AI 审查。
-- 第三阶段：确有调度瓶颈时，接入工单自动领取、子 Agent、任务依赖调度及事件通知。
-- 第四阶段：跨项目复用模板、角色库和治理工具，基于实际数据改进交付周期、返工率、缺陷率、审查耗时和 AI 成本。
+推荐分四阶段按需采用：
 
-当前 v0.1.0 提供的是文档规范、角色和协作模板，尚未包含可运行的统一 CLI、自动编排平台、预置 CI 工作流或自动分支保护配置；这些应由目标项目按需实现。版本号为文档标识，尚未建立正式 Release。本方法尚无统一实测 benchmark，不保证所有项目采用多 Agent 都能提高效率。
+1. **阶段一（规范同轨）**：统一文档单一事实源、纯线性任务分支、诚实测试计数与 PR 交付模板，人类在 IDE 中按需转发紧凑任务卡。
+2. **阶段二（门禁与对抗协审）**：落地 Tier 0/1/2 分层快速门禁 CI，并在 `T2–T4` 变更引入异构只读模型（`00-CoReview`）锁定冻结 SHA 交叉挑战。
+3. **阶段三（异步编排提速）**：接入前台非阻塞路由、槽位独占写锁与 `--body-file` 自动 Wire DSL 报文投递，将人类精力聚焦于目标设定与关键风险拍板。
+4. **阶段四（数据驱动治理）**：持续度量交付周期、协审拦截率、端到端总 Token 成本与合入后回归率，动态优化槽位粒度与门禁阈值。
+
+当前 `v0.2.0` 提供与具体编排厂商解耦的工程治理规范、四层角色模板与跨模型 Wire DSL 通信标准；具体的 CI 执行脚本、分支保护配置与编排器绑定由各业务仓库按自身技术栈落地。
 
 ### 参考资料
 
@@ -388,8 +463,8 @@ Commit 和授权后的 PR；不得自行合并主线或越权操作。
 - [GitHub Spec Kit](https://github.com/github/spec-kit)
 - [Claude Code Agent Teams](https://code.claude.com/docs/en/agent-teams)
 
-本仓库综合这些工程思想形成通用实践建议，并非上述厂商的官方框架。
+本仓库融合上述工程思想与多模型并行实战经验沉淀为通用开源治理模板，并非上述厂商的官方产品。
 
 ---
 
-**固定职责，动态执行；项目知识持久化；开发权分散，合并权集中，发布权受控。**
+**主会话非阻塞，跨模型零寒暄；槽位独占写锁，历史单父线性；异构对抗协审，合并发布受控。**

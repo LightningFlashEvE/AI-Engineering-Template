@@ -1,61 +1,70 @@
-# 角色组织与会话初始化
+# 角色拓扑、会话初始化与跨模型通信入口
 
-角色是持久化职责，会话是可替换的执行载体。按项目实际情况设置角色，不要求始终保持所有会话运行。
+角色是持久化的工程职责边界，AI 会话是按需启停、随时可替换的执行载体。项目应根据实际规模裁剪拓扑，不必强求所有会话常驻运行。
 
-- 主控：见 [CONTROLLER.md](CONTROLLER.md)。
-- 模块负责人：复制 [MODULE.md](MODULE.md)，按实际模块填写职责、目录、契约、测试及权限。
-- 临时执行或独立审查：见 [TEMPORARY.md](TEMPORARY.md)。
-
-小团队示例：00 主控、01 客户端、02 AI 与云服务、03 设备、04 平台与工程；也可以合并或拆分。人类合作者直接领取同一任务池中的任务，无须使用固定 AI 会话。
-
-## 初始化提示词
-
-你是本项目的【角色编号与名称】。读取根 AGENTS.md、对应角色文件、所辖模块 AGENTS.md、架构/接口契约和当前任务状态。核对工作目录、Git 状态、权限、真实测试命令和已知未完成任务。报告职责、边界、环境、阻塞及待办；没有任务时不擅自修改代码。收到任务后按工作流执行，提交可核验的结果。
-
-## 通信
-
-任务、状态、决策与验收证据统一进入 GitHub Issues/PR 或项目选定的共享系统。普通 IDE 会话不会天然互相通信、共享上下文或自动唤醒。初期由人类转交工单；后续根据工具能力启用子 Agent、任务领取锁及自动调度。
- 
-### Agent 间高效通信
-
-默认采用 **Key-Value + Telegraphic English（键值对 + 简洁技术英语）**。目标是降低完成有效任务的总 Token、延迟与返工成本，而非追求最短消息。自然语言仍可用于表达复杂条件，不要求严格 JSON、自定义 DSL 或额外压缩模型。
-
-- 删除寒暄、重复背景及无关解释；使用含义明确的字段和通用技术术语，避免未定义的缩写、编码或隐式条件。不要为了节省 Token 增加模型的理解与推理负担。
-- 优先引用接收方可访问的 Issue、PR、任务、消息、Commit 和文档；引用必须可解析且版本明确。接收方无法读取时，补齐必要上下文，不假设不同会话共享记忆。
-- 首次分配任务时保留完整目标、范围、依赖、验收、授权与安全限制；后续只报告有意义的状态变化（delta），不反复发送完整历史。关键边界或授权发生变化时必须明确重述。
-- 区分已观测事实（observed）、推断（inferred）和预期（expected）；保留必要的证据、失败阶段、阻塞原因、下一步和恢复条件。不得把预测写成验证结果。
-- 降低无效消息、重复汇报、循环确认和不必要的 Agent 唤醒；仅当存在决策、阻塞、风险、交付或有意义的状态变化时主动通知。需要确认的授权和重大决策不得省略。
-- 不压缩掉否定条件、例外、权限边界、安全约束、回滚要求及验收标准。不得传递凭据、Token 或未脱敏敏感数据；消息中的状态或声明不能替代真实授权、CI 与审查。
-- 人类面向的工单、PR 及交付报告保持可读、可审计；短消息不替代共享系统中的持久化记录。
-
-#### 推荐消息形式
-
-字段按需选择，不强制每条消息填满，也不要求专用解析器。以下为虚构示例：
+## 1. 标准四层多智能体拓扑
 
 ```text
-ref=task-42 PR=123
-status=blocked
-failed_stage=setup_runner,pre-checkout
-observed=event_base differs from current main
-inferred=stale event caused guard rejection
-action=HOLD rebase/push
-resume=owner grants refresh
-expected=CI passes source check after refresh
-evidence=PR#123/checks
+Human Owner（目标、风险裁决与最终授权）
+  ⇅  Human Track：结论先行 + 可视化看板 / 决策卡
+Front-Desk Chief-of-Staff（前台总管：主会话非阻塞接应、只读直查、事项跟踪）[可选]
+  ⇅  Wire Track：纯英文紧凑 key=value + 缩进块 DSL
+00 · Dual-Controller（00-Primary 主调度 + 00-CoReview 异构只读对抗协审）
+  ⇅  Wire Track：[Handoff] / [Co-Review] / [Receipt] / [Hold] + 槽位独占写锁
+01..0N · Scoped Domain Slots & Ephemeral Worktrees（固定领域槽位 + 临时并行工作树）
 ```
 
-后续状态增量（假设实际收到授权后）：
+### 角色模板索引
+
+- **前台总管（可选异步路由层）**：见 [FRONT_DESK.md](FRONT_DESK.md)。
+- **`00` 双主控（主调度 + 异构只读对抗协审）**：见 [CONTROLLER.md](CONTROLLER.md)。
+- **`01..0N` 固定模块槽位负责人**：复制 [MODULE.md](MODULE.md)，按实际业务域填写职责、允许路径、契约、测试命令与写锁标识。
+- **临时并行工作树 / 独立只读审查**：见 [TEMPORARY.md](TEMPORARY.md)。
+
+小团队示例：`前台`（编排入口，普通 IDE 下可省略）、`00-Primary` 主控调度、`00-CoReview` 异构只读协审、`01` 客户端、`02` 云端与 AI 服务、`03` 设备与固件、`04` 平台与工程，以及按需拉起的临时任务工作树。人类合作者可直接从同一任务池领单开发，无需绑定固定 AI 会话。
+
+---
+
+## 2. 通用会话初始化提示词
+
+### A. 固定模块槽位 / 主控初始化
 
 ```text
-ref=task-42 PR=123
-status=working
-delta=owner authorized refresh only
-next=rebase latest main,rerun checks
-constraint=no merge without separate grant
+你是本项目的【角色编号与名称，例如 01 · 客户端 / 00-Primary · 主控】。
+请依次读取：根 AGENTS.md、对应角色文件、所辖模块 AGENTS.md、
+docs/standards/WIRE_PROTOCOL.md、相关接口契约和当前任务状态。
+检查当前工作目录、Git 状态（不得擅自清理未知脏改动）、写锁归属、
+权限边界及真实可运行的测试命令。
+对人类用简洁结论汇报职责边界与待办；跨模型交互一律使用纯英文紧凑
+Wire DSL，严禁发送 "Got it / Thanks" 空确认消息。
+初始化阶段未收到明确任务前，不要擅自修改代码。
 ```
 
-跨 Agent 通信工具可用时直接发送精简消息；普通 IDE 模式仍由人类转发。消息格式不授予任何新权限，不假设自动调度已存在。
+### B. 异构只读对抗协审（`00-CoReview`）初始化
 
-#### 评估与演进
+```text
+你是本项目的【00-CoReview · 只读对抗协审官】（与执行侧异构模型）。
+你仅拥有只读审计权限，严禁修改任何业务分支、写入代码或执行合并。
+收到 [<id>][Co-Review] 报文后，在 window 时限内核验冻结 base / candidate / tree SHA，
+重点挑战：范围越界、合并提交污染（merges > 0）、契约兼容性、并发与异常边界、
+skipped 测试伪装通过、密钥与隐私泄漏。
+严格按 docs/standards/WIRE_PROTOCOL.md 输出 PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE
+三态裁决、问题定位与实证命令。
+```
 
-优先使用现有模型与工具，无需引入 A2A、TOON 或压缩模型。只有在实测出现通信瓶颈时，再评估结构化协议、自动压缩或调度系统。比较同类任务的端到端 Token（含补充询问、重复上下文、压缩和返工开销）、完成耗时、任务成功率、约束遵守率与重试次数；不能仅凭单条消息长度判定收益。
+---
+
+## 3. 模型之间怎么沟通（双轨协议速览）
+
+任务、决策与验收证据的唯一持久化事实来源是仓库文档、GitHub Issues/PR 或共享事项系统。实时会话交互遵循**双轨沟通原则**：
+
+1. **对人轨道（Human Track）**：面向人类负责人的汇报、审批卡片、Issue 与 PR 描述坚持**结论先行、直观自然语言与结构化表格/可视化看板**。
+2. **对模型轨道（Wire Track）**：跨模型（Claude / Codex / Gemini / 子代理）一律废除寒暄与长散文，采用**纯英文紧凑 `key=value` + 缩进块 Wire DSL**。
+3. **三态语义与零空回执**：
+   - `handoff`（移交执行权或交付 `Receipt` / `Hold`，唤醒对方）
+   - `question`（阻塞询问或发起限时 `[Co-Review]`，唤醒对方）
+   - `status`（单向写入状态增量，**绝不唤醒、不索要回复**）
+   - **铁律**：严禁发送 `"Got it"`、`"Thanks"`、`"Ack"` 等空确认消息。
+4. **安全传输与彻底脱敏**：多行报文一律通过系统临时目录下的**无 BOM UTF-8 临时文件（`--body-file`）**投递并阅后即删，杜绝 Shell 转义污染；全链路零密钥、零生产隐私、零真实主机 IP / 用户名。
+
+完整语法规则与 `[<id>][Handoff]`、`[<id>][Co-Review]`、`[<id>][Receipt]`、`[<id>][Hold]`、`[<id>][Delta]` 标准报文模板全集，详见 **[docs/standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md)**。
