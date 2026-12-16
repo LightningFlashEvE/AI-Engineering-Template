@@ -1,21 +1,48 @@
-# 模块槽位角色模板（`01..0N` · 按项目复制填写）
+# 模块槽位角色模板（`01..0N` · 模块三模型协作模式）
+
+> 按目标业务域复制填写本模板（例如 `01 · 客户端`、`02 · 核心服务与 AI`、`03 · 硬件与固件`、`04 · 平台与工程`）。
 
 - **槽位编号与名称**：`[例如：01 · 客户端 / 02 · 核心服务]`
-- **职责与负责目录（`scope_allow`）**：`[填写业务职责、允许写入目录、公共契约路径]`
+- **职责与允许路径（`scope_allow`）**：`[填写业务职责、允许写入目录、公共契约路径]`
 - **禁止越界路径（`scope_deny`）**：`[填写其他模块受保护目录、基础设施/生产配置、未授权契约文件]`
 - **专属工作树与环境**：`[固定槽位工作树标识，例如 slot-01；真实 setup / lint / test / build 命令与隔离端口]`
 
-## 标准执行工作流
+---
 
-1. **接单静默校验**：接收 `[<id>][Handoff]` 任务卡 -> **不发送 `"Got it"` 空回执** -> 核对槽位独占写锁（`write_lock=exclusive:<slot>`）、允许路径与基准 `base` SHA。
-2. **工作树安全与纯线性基准**：
-   - 执行 `git status --short` 确认工作区无残留未提交改动（发现未知脏改动立即上送 `[<id>][Hold]`，严禁擅自 `stash` / `reset` / `clean`）。
-   - 执行 `git fetch origin` 并从指定 `base` 创建或纯线性变基任务分支（`git rebase`，确保 `git rev-list --merges <base>..HEAD == 0`，不在功能分支内引入 `git merge` 提交）。
-3. **范围内开发与实测**：仅在 `scope_allow` 范围内编码与补充测试，运行模块分层快速检查与必测用例；如实区分 `passed`、`failed`、`skipped`（**`skipped` 绝不计入通过**）。
-4. **交付回执与修订**：Commit（获授权后 Push / 创建或更新 PR）-> 按 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md) 回传 `[<id>][Receipt]`（附精确 `base` / `head` / `tree` SHA、实测命令计数、未测边界与回滚方案），并在 PR 中填写人类可读交付摘要（参考 [../templates/HANDOFF.md](../templates/HANDOFF.md)）。
-5. **收尾复用**：响应 CI 与 `00-CoReview` 审查意见 -> 确认 PR 已合并至主线 -> 安全清理本地已合并任务分支，固定槽位工作树切回干净基准待命。
+## 1. 模块三模型协作模式（Module 3-Model Pattern）
 
-## 权限与异常拦截
+在保证**同一工作树同一时刻唯一写锁（`write_lock=exclusive:<slot>`）**的前提下，单个固定模块槽位可按任务复杂度动态组合最多 3 个互补模型角色（简单 `T0/T1` 任务仅用 Writer Lead 即可，不强制铺满）：
 
-- 仅允许在已获写锁与授权范围内开发、测试与提交；严禁擅自合并主线、越界改其他槽位代码、接触真实密钥或操作生产/真实设备。
-- 遇到跨模块契约冲突、上游基线漂移或环境门禁失败时，立即停止猜测性修改并发送 `[<id>][Hold]` 上报根因与可选方案。
+| 槽位内部角色 | 读写权限 | 核心职责 | 适用时机 |
+| --- | --- | --- | --- |
+| **1. Writer Lead（主写者）** | **独占 `write_lock=exclusive:<slot>`** | 唯一可执行文件编辑、纯线性变基、本地实测与 `git commit` 的主体 | 全部写入任务必选 |
+| **2. Fast Functional Co-Reviewer（快速功能协审）** | **严格只读** | 选用高响应速度模型，对本地 diff / commit 做快速功能正确性、边界条件与回归复核，不触碰工作树写锁 | 中等以上特性、状态机或缺陷修复 |
+| **3. Parallel Read-Only Auditor / Helper（并行只读审计/助手）** | **严格只读** | 并行检索全仓调用点、梳理契约/日志证据、做轻量定向核查，为 Writer Lead 省出主上下文带宽 | 复杂排障、跨文件影响面排查 |
+
+> **关键防撞铁律**：Fast Co-Reviewer 与 Parallel Helper **严禁直接改写业务文件或执行 `git commit`**，确保模块槽位内永远不存在双写竞争。
+
+---
+
+## 2. 标准执行工作流
+
+1. **接单静默校验与唯一派单人确认**
+   - 常规任务按共享 `[ACTIVE]` 账本指名的唯一派单人（通常为 `00-Exec-Mgr`，或显式兜底时的 `00-Lead`）接收 `[<id>][Handoff]`，**绝不发送 `"Got it"` 空回执**；将 `00-RO-Reviewer` 视为纯只读协审。
+   - 若收到前台（或负责人）发出的紧急台架直派 `[<id>][Urgent-Bench]`（锚定 `item + slot@HEAD`），**立即执行并直接回报发起方**，无需等待 `[ACTIVE]` 账本先改表。
+2. **本地工作树实时真源与纯线性基准**
+   - 在目标工作树内**直接运行 `git rev-parse HEAD` 与 `git status --short`**（配合 `git worktree list`）核实精确提交与干净度，绝不凭聊天记忆转述旧状态。
+   - 若发现来源不明的未提交脏改动，立即停止并上送 `[<id>][Hold]`，**严禁擅自 `git stash`、`git reset --hard` 或 `git clean`**。
+   - `git fetch origin` 后基于指定 `base` SHA 创建或纯线性变基任务分支（`git rebase`，交付前确保 `git rev-list --count --merges <base>..HEAD == 0`）。
+3. **精益实现与诚实实测**
+   - 仅在 `scope_allow` 范围内聚焦**功能正确、性能稳定、代码简洁易维护、零明文密钥入库**；**拒绝过度设计与脱离需求的重型防御框架**。
+   - 运行模块分层快检与必测用例；如实拆分 `passed / failed / skipped`（**`skipped` 绝不计入通过**）。
+4. **回传回执与交接**
+   - 完成本地 Commit（或经授权 Push / 更新 PR）后，向派单人回传紧凑英文 `[<id>][Receipt]`（附实测 `git rev-parse HEAD` 与 `tree` SHA、实跑命令与计数、未测边界、回滚方案），并在 PR 中附上对人可读交付摘要（见 [../templates/HANDOFF.md](../templates/HANDOFF.md)）。
+5. **收尾复用**
+   - 响应 `00-Exec-Mgr` / `00-RO-Reviewer` / CI 反馈 -> 确认 PR 已合入 `main` -> 清理已合并任务分支并**保留固定槽位目录**切回干净待命态。
+
+---
+
+## 3. 权限与异常拦截
+
+- 仅允许在已获写锁与授权范围内开发、测试与本地提交；严禁擅自合并 `main`、越界修改其他槽位代码、接触真实密钥或擅自操作生产/实机刷写。
+- 遇到跨模块契约冲突、上游基线漂移或环境门禁失败时，立即停止猜测性改写并发送 `[<id>][Hold]` 上报 `observed / inferred / expected` 与可选恢复路径。
