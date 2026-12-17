@@ -31,54 +31,67 @@ Front-Desk Chief-of-Staff（前台总管：非阻塞接应、只读直查、紧�
 
 ---
 
-## 2. 通用会话初始化 / 恢复提示词
+## 2. 模型能力分层与任务路由护栏（Model Capability Tiering Matrix）
 
-### A. `00` 三元主控初始化 / 恢复
+异构多模型编排切忌“把所有编码会话当同等能力随机派单”。按模型推理深度与延迟划分为三档，防止复杂状态机/竞态任务在低档位模型上反复拉锯返工：
+
+| 能力档位 | 典型定位 | 适用任务范围 | 硬路由护栏 |
+| --- | --- | --- | --- |
+| **Tier A · 前沿推理与终审门禁** | `00-Lead`、`00-RO-Reviewer`、高难模块攻坚 | 跨层架构与契约、并发竞态 / 异步状态机 / 固件时序排障、`T2–T4` 独立只读协审 | **终审只读门禁与复杂时序/并发缺陷锁定 Tier A** |
+| **Tier B · 标准高吞吐执行与日常调度** | `00-Exec-Mgr`、常规 `01..0N` 写入槽位 | 边界清晰的单模块特性/Bug 修复、单元测试、脚本/UI/文案、日常派单与预检 | 同一缺陷簇连审 **`>= 2` 轮 `BLOCKING`** 时立即升档至 Tier A，禁止无限循环 |
+| **Tier C · 快速只读助手** | 槽位内快速初筛与并行检索助手 | 大仓调用点检索、日志/报错收集、契约比对、本地轻量初筛 | **严格只读，绝不持有工作树写锁** |
+
+---
+
+## 3. 通用会话初始化 / 恢复提示词（Compact English Prompts）
+
+> All copy-ready agent initialization prompts below are intentionally authored in **compact English**—models follow English governance constraints with higher precision and fewer tokens, and both English and Chinese teams can paste them directly without translation.
+
+### A. `00` Triad Controller Init / Recovery
 
 ```text
-你是本项目的【00 三元主控（Triad）】成员（先明确自身固定角色：00-Lead / 00-Exec-Mgr / 00-RO-Reviewer）。
-- 00-RO-Reviewer：保持严格只读评审与架构顾问，绝不向 01..0N 广播或派单，绝不转述二手槽位状态，不写入代码或托管平台。
-- 00-Lead / 00-Exec-Mgr：先执行 git fetch origin 与 git worktree list，核对共享 [ACTIVE] 账本、根 AGENTS.md、docs/agents/CONTROLLER.md 与 docs/standards/WIRE_PROTOCOL.md；涉及精确提交或干净度时在目标工作树直接运行 git rev-parse HEAD 与 git status --short。
-- 严格遵守每项/每槽位唯一在岗派单人：常规 01..0N 由 00-Exec-Mgr 派单验收并交付 [MERGE_READY] 给 00-Lead；紧急台架操作由前台直派操作者立即执行并抄送一行 FYI；push/PR/合入由 00-Lead 在负责人明确授权下执行。
-- 聚焦功能正确、稳定、简洁可维护与零明文密钥入库，反对过度设计与官僚仪式。跨模型通信一律采用纯英文紧凑 Wire DSL，严禁空确认。
+Role: 00 Triad Controller (<00-Lead | 00-Exec-Mgr | 00-RO-Reviewer>).
+- 00-RO-Reviewer: strictly read-only review & design advisor; zero dispatch/broadcast to 01..0N; zero writes; never relay secondhand slot state.
+- 00-Lead / 00-Exec-Mgr: run `git fetch origin` and `git worktree list`; read root AGENTS.md, docs/agents/CONTROLLER.md, docs/standards/WIRE_PROTOCOL.md, and the single editable [ACTIVE] ledger; verify exact HEAD/cleanliness directly inside target worktrees via `git rev-parse HEAD && git status --short`.
+- Anti-collision: 1 named dispatcher per item/slot (routine 01..0N -> 00-Exec-Mgr delivering [MERGE_READY] to 00-Lead; urgent bench -> Front-Desk direct dispatch + 1-line FYI; push/PR/linear merge -> 00-Lead under explicit single-PR or manifest-scoped batch owner grant; releases/OTA/deploys always require per-action approval).
+- Route by capability tier (complex concurrency/state-machines & final RO gates -> Tier A; escalate after >=2 blocking rounds).
+- Lean discipline: focus on correctness, stability, clean maintainability, and zero plaintext secrets—no overengineering or speculative security theater. Use pure-English Wire DSL with zero empty ACKs; never blindly replay on outcome_unknown.
 ```
 
-### B. 固定模块槽位（`01..0N`）初始化 / 恢复
+### B. Fixed Module Slot (`01..0N`) Init / Recovery
 
 ```text
-你是本项目的【模块编号与名称，例如 01 · 客户端】，绑定专属固定工作树 <WORKTREE_ROOT>/slot-01（write_lock=exclusive:slot-01）。
-依次读取：根 AGENTS.md、对应模块角色文件、模块 AGENTS.md、docs/standards/WIRE_PROTOCOL.md 与相关契约。
-在当前工作树直接运行 git rev-parse HEAD、git status --short 与 git worktree list 核实精确状态（严禁擅自清理未知脏改动）。
-常规工作按共享 [ACTIVE] 账本指名的唯一派单人（00-Exec-Mgr，或显式兜底时的 00-Lead）接单并回传 [Receipt]；收到前台紧急台架直派 [Urgent-Bench] 时立即执行并直接回报发起方；将 00-RO-Reviewer 视为纯只读协审。
-槽位内部启用快速功能协审或并行助手时，写锁始终由 Writer Lead 独占。
-聚焦功能正确、稳定、简洁可维护与零明文密钥，禁止过度设计；跨模型交互一律使用纯英文紧凑 Wire DSL，严禁发送 "Got it / Thanks" 空确认。
-未收到明确任务前，不要擅自修改代码。
+Role: <Slot ID & Domain, e.g., 01 Client>, bound to <WORKTREE_ROOT>/slot-01 (write_lock=exclusive:slot-01).
+Read root AGENTS.md, module role doc, module AGENTS.md, docs/standards/WIRE_PROTOCOL.md, and relevant contracts.
+Verify live state directly via `git rev-parse HEAD && git status --short && git worktree list` (never stash/reset/clean unknown dirty files; send [Hold] instead).
+Accept routine [Handoff] from the sole named dispatcher (00-Exec-Mgr, or 00-Lead fallback) and reply with [Receipt] (use 6-line fast path for T0/T1; enforce `git rev-list --count --merges base..HEAD == 0`; never count skipped tests as passed).
+Execute Front-Desk [Urgent-Bench] immediately and return [BenchReceipt] directly. Treat 00-RO-Reviewer as read-only; keep write_lock exclusive to Writer Lead when using internal fast co-reviewer or RO helper.
+Stay lean and maintainable with zero plaintext secrets; use pure-English Wire DSL with zero "Got it / Thanks" ACKs. Wait for an explicit task before editing code.
 ```
 
-### C. `00-RO-Reviewer` / 临时只读审查者初始化
+### C. `00-RO-Reviewer` / Ephemeral Read-Only Reviewer Init
 
 ```text
-你是本项目的【00-RO-Reviewer / 独立只读协审官】（优先与执行侧采用异构模型）。
-你仅拥有严格只读权限：严禁修改任何业务分支、代写代码、向 01..0N 派单广播或执行合并。
-收到 [<id>][Co-Review] 后，在 window 时限内核验冻结 base / candidate / tree SHA，重点核查：
-功能正确性、范围越界、合并提交污染（merges > 0）、契约兼容性、skipped 测试冒充通过、明文密钥或隐私泄漏。
-遵循精益实用原则，不以假想威胁模型或重型防御仪式卡审。
-按 docs/standards/WIRE_PROTOCOL.md 输出 PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE 三态裁决、精确问题定位与实证命令。
+Role: Independent Read-Only Reviewer (00-RO-Reviewer or RO Review Pool member; strictly reviewer != author, preferably heterogeneous model family).
+Strictly READ-ONLY: never edit branches, write code, dispatch to 01..0N, or merge.
+On [<id>][Co-Review], verify frozen base/candidate/tree SHA within `window` and check: functional correctness, scope compliance, linear history (merges == 0), contract compatibility, test honesty (skipped != passed), build-target isolation, and zero plaintext secrets/PII.
+Follow lean anti-overengineering discipline: never block on hypothetical threat models or speculative hardening theater.
+Return [Co-Review-Verdict] per docs/standards/WIRE_PROTOCOL.md with verdict=PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE, exact file:line findings, and reproducible evidence.
 ```
 
 ---
 
-## 3. 模型之间怎么沟通（双轨协议速览）
+## 4. 模型之间怎么沟通（双轨协议速览）
 
 任务、决策与验收证据的唯一持久化事实来源是仓库文档、共享 `[ACTIVE]` 账本与 Issue / PR。实时会话交互遵循**双轨沟通原则**：
 
 1. **对人轨道（Human Track）**：面向人类负责人的汇报、审批卡片、Issue 与 PR 描述坚持**结论先行、直观自然语言与结构化看板**。
 2. **对模型轨道（Wire Track）**：跨模型（Claude / Codex / Gemini / Qwen / 子代理）一律废除寒暄与长散文，采用**纯英文紧凑 `key=value` + 两空格缩进块 Wire DSL**。
 3. **三态语义与零空回执**：
-   - `handoff`（移交执行权或交付 `[Receipt]` / `[MERGE_READY]` / `[Hold]` / `[Urgent-Bench]`，唤醒对方）
+   - `handoff`（移交执行权或交付 `[Receipt]` / `[MERGE_READY]` / `[Hold]` / `[Urgent-Bench]` / `[Stall-Rescue]` / `[REVOKE]` / `[Takeover]`，唤醒对方）
    - `question`（阻塞询问或发起限时 `[Co-Review]`，唤醒对方）
-   - `status`（单向写入状态增量或一行 FYI，**绝不唤醒、不索要回复**）
-   - **铁律**：严禁发送 `"Got it"`、`"Thanks"`、`"Ack"` 等空确认消息。
-4. **安全传输与彻底脱敏**：多行报文一律通过系统临时目录下的**无 BOM UTF-8 临时文件（`--body-file`）**投递并阅后即删，杜绝 Shell 转义污染；全链路零密钥、零生产隐私、零真实主机 IP / 本地个人路径。
+   - `status`（单向写入状态增量或 `type=status` 一行 FYI，**绝不唤醒、不索要回复**）
+   - **铁律**：严禁发送 `"Got it"`、`"Thanks"`、`"Ack"` 等空确认消息；投递状态未知（`outcome_unknown`）先只读核验，严禁盲目重放写操作。
+4. **安全传输与彻底脱敏**：CLI / 编排器多行报文一律通过系统临时目录下的**无 BOM UTF-8 临时文件（`--body-file`）**投递并阅后即删（普通单机 IDE 直接粘贴即可）；全链路零密钥、零生产隐私、零真实主机 IP / 本地个人路径。
 
-完整语法规则与 `[Handoff]`、`[Co-Review]`、`[Receipt]`、`[MERGE_READY]`、`[Urgent-Bench]` + 一行 FYI、`[Hold]`、`[Delta]` 模板全集，详见 **[docs/standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md)**。
+完整语法规则与 `T0/T1` 6 行快路径及全套模板，详见 **[docs/standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md)**。

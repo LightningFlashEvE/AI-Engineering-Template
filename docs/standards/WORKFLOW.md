@@ -52,17 +52,37 @@
   - 交付前强制自检：`git rev-list --count --merges <base_sha>..HEAD == 0` 且 `git diff --check` 通过。
 - **安全回收**：仅在确认 PR 已合入 `main`（Squash merge 须用 `gh pr view --json state,mergedAt` 与树差异确认）且工作区干净后，才回收分支与临时工作树，固定槽位目录受保护不可误删。
 
+### 4.1 跨模块冲刺弹性借调（Elastic Surge Borrowing）
+
+当某单一模块积压严重而其他模块空闲时，避免“一核有难、三核围观”：
+- `00-Exec-Mgr` 或 `00-Lead` 可借调空闲同域或跨模块执行者到**新建隔离临时工作树（`ephemeral-*` / `tmp-*`）**并行推进；
+- 必须同时满足两条硬前提：① 分配**文件级严格不相交的 `scope_allow` / `scope_deny` 写锁**；② **先从原执行者待办队列中显式移出被重分配任务**，确保任何时刻依然保持 1-slot-1-owner。
+
+### 4.2 僵死会话识别与无损 WIP 槽位接管（`[Stall-Rescue]`）
+
+AI 会话偶发无报错卡死（如空终端句柄残留、子进程已退出但会话不回报），切忌盲目重启清仓：
+1. **只读僵死指纹**：会话长期无新输出 + 工作树文件 `mtime` 停滞 + 无活跃构建/测试子进程持续 `> 15–30m`。
+2. **先冻后接，原地保 WIP**：先撤销/冻结原会话在该槽位上的写权（防止原会话延迟苏醒引发双写竞争），**原地完整保留全部未提交 WIP（严禁盲目 `stash` / `reset` / `clean`）**，通过 `[<id>][Stall-Rescue]`（附实测 `git status --short` 与 diff 摘要）将 `write_lock=exclusive:<slot>` 移交给空闲接管者续跑交付。
+
 ---
 
-## 5. `MERGE_READY` 交接、只读协审与主线合入
+## 5. `MERGE_READY` 交接、只读协审池、振荡熔断与批量授权合入
 
 1. **模块交付与预检**：模块 Writer Lead 提交本地线性提交与实测证据，向 `00-Exec-Mgr` 回传 `[<id>][Receipt]`（并在 PR 中附对人可读交付摘要）。
-2. **按风险触发只读协审**：对 `T2–T4` 或复杂变更，`00-Exec-Mgr` 或 `00-Lead` 发起限时 `[<id>][Co-Review]` 交由 `00-RO-Reviewer`（锁定冻结 `candidate` 与 `tree` SHA）输出三态裁决：`PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE`。
-3. **提交 `[MERGE_READY]` 卡**：`00-Exec-Mgr` 验收通过后，向 `00-Lead` 提交单张 `[<id>][MERGE_READY]` 卡（含 `ref, slot, branch, base, head, tree, targeted_tests, reviewer_verdict, rollback`）。
-4. **授权合入与更新账本**：`00-Lead` 核验一次 `tree` 与分层必选 CI 绿灯、确认阻塞项清零并获得人类负责人明确授权后，按既定依赖顺序线性合入 `main`，回收槽位并更新 `[ACTIVE]` 表。**AI 协审不替代托管平台独立人工审批身份。**
+2. **独立只读协审与协审池扇出（RO Review Pool Fan-Out）**：
+   - 对 `T2–T4` 或复杂变更发起限时 `[<id>][Co-Review]`（锁定冻结 `candidate` 与 `tree` SHA），输出 `PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE`。
+   - 高并发冲刺期若单点 `00-RO-Reviewer` 成为串行瓶颈，`00-Lead` 可将只读评审扇出到**独立只读协审池**（`00-RO-Reviewer` + 空闲领域 Tier-A 审查者），坚守**零自写自审不变量（`reviewer != author`，冻结 SHA 只读）**。
+3. **评审振荡熔断与发版截止线限时泊车（Review-Loop Circuit Breaker）**：
+   - 同一缺陷簇连续触发 **`>= 2` 轮 `BLOCKING` 返工**，或临近发版截止线触及**硬时间盒（如 15 分钟）**时，立即熔断二选一：
+     - **升档破局**：将执行权从 Tier-B 模型升级至 Tier-A 推理模型定向收口；
+     - **洁净泊车（Clean Parking）**：将分支整理为干净已提交状态（`worktree_clean=true`）停泊在独立工作树并记录后续跟进项，避免非关键路径 PR 振荡拖垮发版主链路。
+4. **提交 `[MERGE_READY]` 卡**：`00-Exec-Mgr` 验收通过后，向 `00-Lead` 提交单张 `[<id>][MERGE_READY]` 卡（含 `ref, slot, branch, base, head, tree, targeted_tests, reviewer_verdict, rollback`）。
+5. **单 PR 授权 vs. 清单范围批量合入授权（Manifest-Scoped Batch Merge Grant）**：
+   - **单 PR 授权**：适用于高风险或单发 PR，`00-Lead` 在 `tree` 一致、CI 绿灯且获明确批准后线性合入。
+   - **清单范围批量合入授权**：冲刺期有多条已批准 PR 需集中落入 `main` 时，负责人可对**明确清单内的命名事项/PR**签发一次批量合入授权——满足“`00-Exec-Mgr` 预检 + 独立只读协审 `PASS_BOUNDED` + 必选 CI 100% 绿灯”且改动仍在 `scope_allow` 内时，自动容忍评审修复导致的合法 SHA 推进，由 `00-Lead` 依序推进并更新 `[ACTIVE]` 表与回收槽位。**AI 协审不替代托管平台独立人工审批身份。**
 
 ---
 
-## 6. 受控发布
+## 6. 受控发布（外部不可逆硬门禁）
 
-合入 `main` 不等于生产发布。正式打 Tag、发包、数据库迁移与硬件固件下发必须遵循独立发布检查单，记录版本号、构建产物摘要、兼容性基线与回滚方案，并取得单独人工授权。
+合入 `main` 不等于生产发布。**正式打 Tag、应用商店 / OTA 发布、数据库迁移、生产部署、特性开关全量放量与硬件固件下发一律属于外部不可逆动作，绝不纳入批量合入授权**——必须遵循独立发布检查单，记录版本号、产物哈希摘要、兼容性基线与回滚方案，并取得**逐次人工专项批准**。

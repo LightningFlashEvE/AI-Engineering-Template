@@ -4,12 +4,12 @@
 
 ## 核心原则
 
-- **三元主控与权责分层**：人类负责人确定目标、风险与最终授权；前台（可选异步入口）负责非阻塞接应、只读直查与紧急台架直派；`00` 三元主控（`00-Lead` 架构与门禁 / `00-Exec-Mgr` 日常派单与 `MERGE_READY` / `00-RO-Reviewer` 纯只读协审，可弹性退化为 1–2 主控或横向扩展多执行经理）负责协调与把关；`01..0N` 固定模块槽位与临时受管 Worker 负责隔离实现；CI 提供客观自动化证据。
-- **防撞车与零延迟单一真源**：每项/每槽位同一时刻仅允许**一个在岗派单人**（常规归 `00-Exec-Mgr`，紧急真机台架/现场排障允许前台直派操作者立即执行并抄送一行 FYI）；跨会话任务归属以唯一可编辑 `[ACTIVE]` 账本为准，本地状态必须直接在目标工作树执行 `git worktree list`、`git rev-parse HEAD` 与 `git status --short` 核实，绝不二手转述聊天快照。
-- **模块三模型与独占写锁**：同一工作树同一时刻最多一个写入主体（`write_lock=exclusive:<slot>`）；模块槽位可按需组合 **Writer Lead（唯一写者）+ Fast Functional Co-Reviewer（只读快审）+ Parallel Read-Only Helper（并行只读助手）**；并行溢出、独立审查、PoC 与非仓库工具/插件交由隔离的临时受管 Worker。任务分支保持纯线性单父变基（`git rev-list --count --merges <base>..HEAD == 0`），不擅自 `stash` / `reset` / `clean` 未知脏文件。
+- **三元主控、能力分层与权责分层**：人类负责人确定目标、风险与最终授权；前台（可选异步入口）负责非阻塞接应、只读直查与紧急台架直派；`00` 三元主控（`00-Lead` / `00-Exec-Mgr` / `00-RO-Reviewer`，可退化为 1–2 主控、横向扩展多执行经理，并按能力分层路由：Tier-A 承接复杂并发/状态机与终审门禁，Tier-B 承接标准范围执行与常规调度，Tier-C 只读检索）负责协调与把关；`01..0N` 固定模块槽位与临时受管 Worker 负责隔离实现；CI 提供客观自动化证据。
+- **防撞车、无损接管与零延迟单一真源**：每项/每槽位同一时刻仅允许**一个在岗派单人**（常规归 `00-Exec-Mgr`，紧急真机台架/现场排障允许前台直派并抄送 `type=status` 一行 FYI）；冲刺期支持独立只读协审池扇出（零自写自审）与文件级不相交的跨模块隔离借调；僵死会话先冻写锁再原地保留 WIP 移交（`[Stall-Rescue]`）；跨会话归属以唯一可编辑 `[ACTIVE]` 账本为准，本地状态直跑 `git worktree list`、`git rev-parse HEAD` 与 `git status --short` 核实。
+- **模块三模型、独占写锁与振荡熔断**：同一工作树同一时刻最多一个写入主体（`write_lock=exclusive:<slot>`）；固定槽位可按需组合 **Writer Lead + Fast Functional Co-Reviewer + Parallel Read-Only Helper**；任务分支保持纯线性单父变基（`git rev-list --count --merges <base>..HEAD == 0`），不擅自 `stash` / `reset` / `clean` 未知脏文件；同一缺陷簇连审 `>= 2` 轮阻塞或触及发版时间盒时立即升档至 Tier-A 或洁净泊车。
 - **精益迭代与反过度设计**：单人及小团队迭代期聚焦**功能正确性、运行稳定性、简洁可维护性与零明文密钥入库**；明确拒绝沉重官僚仪式、脱离需求的假想安全加固（如过度密封签名或重型防御框架）以及无意义的强制双签卡审。
-- **双轨沟通与零空回执**：对人类坚持“结论先行 + 直观自然语言 + 可视化看板”；跨模型（Claude / Codex / Gemini / Qwen / 子代理）一律采用**纯英文紧凑 `key=value` + 两空格缩进块 Wire DSL**，严格区分 `handoff` / `question` / `status` 三态语义，`status` 绝不唤醒，**严禁发送 `"Got it / Thanks / Ack"` 空确认**；多行报文走无 BOM UTF-8 临时文件（`--body-file`）投递并阅后即删。详见 [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md)。
-- **权限与安全红线**：不绕过仓库分支保护或环境权限；未获明确授权不得 `push`、合并 `main`、打正式 Tag、部署生产、操作生产数据库或刷写生产硬件；全链路零明文密钥、零生产隐私、零真实主机指纹。
+- **双轨沟通、零空回执与非盲重放**：对人类坚持“结论先行 + 直观自然语言 + 可视化看板”；跨模型一律采用**纯英文紧凑 Wire DSL**（`T0/T1` 用 6 行快路径），严格区分 `handoff` / `question` / `status`，**严禁发送 `"Got it / Thanks / Ack"` 空确认**；CLI 自动化多行报文走无 BOM UTF-8 `--body-file` 阅后即删（普通 IDE 直接粘贴），投递状态未知（`outcome_unknown`）时先只读核验、严禁盲目重放写操作。详见 [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md)。
+- **权限、构建隔离与批量授权边界**：不绕过分支保护或环境权限；内部 `main` 集成支持单 PR 或**清单范围批量合入授权**，而正式打 Tag、应用商店/OTA 发布、生产部署与硬件刷写始终保持**逐次人工硬门禁**，随时支持 `[REVOKE]` 紧急制动；非生产 API 源站构建必须在编译前失效关闭（严禁产出生产包名/标签）；全链路零明文密钥、零生产隐私、零真实主机指纹。
 - **测试诚实性**：未实际执行的检查严禁宣称通过；`skipped` 测试绝不计入 `passed` 计数；失败、阻塞与未测边界必须如实上报。
 
 ## 规范导航

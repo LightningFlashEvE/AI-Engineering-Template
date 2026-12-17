@@ -60,7 +60,33 @@
 
 ### 4.1 `[<id>][Handoff]` — 任务派发与硬护栏
 
-用于唯一在岗派单人（常规为 `00-Exec-Mgr`，显式兜底时为 `00-Lead`）向固定模块槽位（`01..0N`）或临时受管 Worker 派发可执行任务契约：
+用于唯一在岗派单人（常规为 `00-Exec-Mgr`，显式兜底时为 `00-Lead`）向固定模块槽位（`01..0N`）或临时受管 Worker 派发可执行任务契约。
+
+#### (a) `T0/T1` 轻量快路径（6 行极简包，零仪式）
+
+低风险单模块小改无需完整 25 行仪式，直接使用 6 行紧凑包：
+
+```text
+[T-019][Handoff]
+type=handoff risk=T1 dispatcher=00-Exec-Mgr slot=01
+branch=fix/empty-state-copy base=1111111111111111111111111111111111111111
+scope_allow=apps/web/src/components/EmptyState.tsx,apps/web/test/**
+steps=fix empty-state copy; add unit test; enforce linear merges=0 and zero secrets
+accept=npm --prefix apps/web test -- EmptyState -> failed=0 | output=Receipt|Hold
+```
+
+对应的 6 行快路径回执：
+
+```text
+[T-019][Receipt]
+type=handoff slot=01 ref=issue-19 status=ready_for_review
+branch=fix/empty-state-copy base=11111111 head=33333333 tree=44444444 merges=0 worktree_clean=true
+checks=npm --prefix apps/web test -- EmptyState -> passed=6 failed=0 skipped=0
+unverified=none
+rollback=git revert 33333333
+```
+
+#### (b) `T2–T4` 完整任务派发契约：
 
 ```text
 [T-104][Handoff]
@@ -168,6 +194,8 @@ checks:
   - npm --prefix services/auth run lint -> exit 0
   - npm --prefix services/auth test -- --runInBand -> passed=24 failed=0 skipped=1 (skipped_not_counted_as_pass)
   - git diff --check 1111111111111111111111111111111111111111..3333333333333333333333333333333333333333 -> exit 0
+remote_hygiene:  # optional: include when using remote wrap-job heavy-build offload
+  - node=remote-build-01 src_sha256=aaaa... artifact_sha256=bbbb... cleanup=CLEANUP_OK free_gib=68
 unverified:
   - HSM PKCS#11 hardware signing test skipped locally (no physical dongle attached); requires hardware CI runner
 deps_and_order:
@@ -283,17 +311,69 @@ constraint=keep scope_allow unchanged; rerun full auth unit suite; no merge with
 output=Receipt
 ```
 
+### 4.8 `[<id>][Stall-Rescue]` — 僵死会话识别与无损 WIP 槽位接管
+
+当目标执行会话出现只读僵死指纹（无输出 + 文件 `mtime` 停滞 + 无活跃构建/测试子进程持续 `> 15–30m`）时，先冻结原会话对该槽位的写权，再原地保留未提交 WIP 将写锁安全转交接管者：
+
+```text
+[T-104][Stall-Rescue]
+type=handoff
+dispatcher=00-Exec-Mgr
+slot=12
+ref=issue-104
+previous_owner=slot-12-coder-b (frozen_revoked=true)
+new_owner=slot-12-coder-a
+write_lock=exclusive:slot-12
+observed_hang=idle_35m; zero active build/test child processes; 3 dirty WIP files unchanged since 10:12Z
+wip_state=preserve_in_place (git status --short: M services/auth/guard.ts, A tests/auth/replay.spec.ts)
+guards:
+  - do NOT stash, reset --hard, or clean existing WIP files; inspect diff first and finish cleanly
+  - enforce pure linear history: git rev-list --count --merges base..HEAD == 0
+output=Receipt | Hold
+```
+
+### 4.9 `[<id>][REVOKE]` 与 `[<id>][Takeover]` — 紧急制动与在线会话轮换
+
+#### (a) `[<id>][REVOKE]` — 紧急撤销授权 / 冻结写动作
+
+负责人叫停在途操作或发现阻断缺陷时立即下发；任何中转方必须显式标注 `exec_state=FORWARDED_NOT_EXECUTED` 防止二次误执行：
+
+```text
+[T-104][REVOKE]
+type=handoff
+issuer=Front-Desk
+exec_state=FORWARDED_NOT_EXECUTED
+scope=PR#48,slot=12
+action=FREEZE_PUSH_MERGE_AND_BUILD_IMMEDIATELY
+reason=owner_spotted_contract_regression_hold_until_delta
+resume=wait_for_explicit_owner_regrant
+```
+
+#### (b) `[<id>][Takeover]` — 在线会话轮换与旧会话黑名单同步
+
+切换模型账号/套餐或替换活跃会话后，广播路由同步报文，确保零双派单官与最新 `origin/main` 基线一致：
+
+```text
+[ROTATE-01][Takeover]
+type=handoff
+role=00-Exec-Mgr
+status=TAKEOVER_ACK
+verified_main=7777777777777777777777777777777777777777
+blacklisted_old_sessions=session-old-exec,session-old-slot02
+active_route=all_01_to_0N_receipts_to_new_00_exec_mgr
+```
+
 ---
 
-## 5. 传输安全与脱敏铁律
+## 5. 传输安全、非盲重放与脱敏铁律
 
-### 5.1 无 BOM UTF-8 临时文件传输（杜绝 Shell 转义污染）
+### 5.1 无 BOM UTF-8 临时文件传输（CLI 自动化 vs. 普通 IDE 直贴）
 
-跨模型编排、CLI 消息投递、GitHub Issue/PR 评论或自动化派单包含多行文本、反引号、美元符号 `$`、引号或路径时：
-
-1. **强制走文件参数**：先将报文以 **UTF-8 without BOM（无 BOM UTF-8）** 编码写入系统临时目录（如 `$TMPDIR` / `$env:TEMP` 下带随机 UUID 的独立文件），再通过命令的文件标志（如 `--body-file`、`--text-file`、`--spec-file`）传入。
-2. **严禁 Shell 内联拼接**：禁止在 Bash/PowerShell 双引号字符串中直接内联多行报文（防止 `$(cmd)` 或 `` `cmd` `` 被 Shell 提前求值注入），也避免在低管道缓冲环境下使用超大 Heredoc 引发进程挂起。单行简单标志值一律使用单引号包裹。
-3. **阅后即删**：投递命令返回成功后，立即删除该临时报文文件，不在工作树或主目录残留通信草稿。
+- **CLI / 编排器自动化投递**：当跨模型消息、GitHub Issue/PR 评论或派单包含多行文本、反引号、美元符号 `$`、引号或路径时：
+  1. **强制走文件参数**：先将报文以 **UTF-8 without BOM（无 BOM UTF-8）** 写入系统临时目录（如 `$TMPDIR` / `$env:TEMP` 下带随机 UUID 的独立文件），再通过 `--body-file` / `--text-file` / `--spec-file` 传入（在 Windows PowerShell 5.1 中切勿用默认 `Set-Content` 写 UTF-16/BOM，统一使用 `[System.IO.UTF8Encoding]::new($false)`）。
+  2. **严禁 Shell 内联拼接**：禁止在 Bash/PowerShell 双引号字符串中直接内联多行报文（防止 `$(cmd)` 或 `` `cmd` `` 被 Shell 提前求值注入），也避免在低管道缓冲环境下使用超大 Heredoc 引发挂起；单行简单标志值一律使用单引号包裹。
+  3. **阅后即删**：投递命令返回成功后立即删除临时报文文件，不在工作树或主目录残留草稿。
+- **普通单机 IDE 模式**：人工在 IDE 对话框之间复制粘贴 Wire DSL 代码块时，**直接粘贴正文即可，无需创建任何临时文件**。
 
 示例（PowerShell 安全投递模式）：
 
@@ -324,6 +404,10 @@ gh pr comment 48 --body-file "$msg_file"
 - **零凭据**：严禁包含任何 API Key、Bearer Token、私钥、Cookie、数据库连接串或内网签名密钥。
 - **零生产隐私**：严禁包含真实用户个人信息（PII）、生产账单/业务报文原文、未脱敏线上日志。
 - **零主机指纹与会话句柄**：严禁暴露真实生产/内网 IP 地址、真实硬件设备序列号、完整内部编排会话 UUID、个人本地用户名或未归一化的个人绝对磁盘路径（统一使用仓库相对路径或 `<WORKTREE_ROOT>/slot-12` 等占位符）。
+
+### 5.3 投递状态未知（`outcome_unknown`）禁止盲目重放
+
+若编排投递命令超时或返回不确定结果（`outcome_unknown` / 网络断开），**严禁直接重放会触发代码修改、Push、合并或硬件刷写的 `handoff` 报文**。发送方必须先只读核验目标收件箱、目标工作树 `git rev-parse HEAD` / `git status --short` 或远端分支 SHA，确认未送达且未产生副作用后，方可带着明确新状态重发。
 
 ---
 
