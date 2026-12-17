@@ -1,0 +1,53 @@
+name: Tier-0 Guard
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tier0-guard:
+    name: Tier-0 Hygiene, Linear Git & Link Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check pure linear history (merges == 0)
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+            MERGES="$(git rev-list --count --merges "${BASE_SHA}..${HEAD_SHA}")"
+            echo "PR linear check (${BASE_SHA:0:8}..${HEAD_SHA:0:8}): merges=${MERGES}"
+            if [ "${MERGES}" -ne 0 ]; then
+              echo "::error::Non-linear merge commit detected in PR (${MERGES} merge commit(s)). Rebase linearly onto main."
+              exit 1
+            fi
+          else
+            MERGES="$(git rev-list --count --merges HEAD~1..HEAD 2>/dev/null || echo 0)"
+            echo "Push HEAD linear check: merges=${MERGES}"
+            if [ "${MERGES}" -ne 0 ]; then
+              echo "::error::HEAD on main is a merge commit."
+              exit 1
+            fi
+          fi
+
+      - name: Check whitespace & conflict markers (git diff --check)
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --check "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            git diff --check HEAD~1..HEAD || true
+          fi
+
+      - name: Run Tier-0 Python hygiene, link, YAML & secret checks
+        run: python3 scripts/check_tier0.py

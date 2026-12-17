@@ -58,8 +58,8 @@
 
 1. **模块交付与预检**：模块 Writer Lead 提交本地线性提交与实测证据，向 `00-Exec-Mgr` 回传 `[<id>][Receipt]`（并在 PR 中附对人可读交付摘要）。
 2. **按风险触发只读协审**：对 `T2–T4` 或复杂变更，`00-Exec-Mgr` 或 `00-Lead` 发起限时 `[<id>][Co-Review]` 交由 `00-RO-Reviewer`（锁定冻结 `candidate` 与 `tree` SHA）输出三态裁决：`PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE`。
-3. **提交 `[MERGE_READY]` 卡**：`00-Exec-Mgr` 验收通过后，向 `00-Lead` 提交单张 `[<id>][MERGE_READY]` 卡（含 `item, slot, branch, base_sha, head_sha, head_tree, targeted_tests, reviewer_verdict, rollback_ref`）。
-4. **授权合入与更新账本**：`00-Lead` 核验一次 `head_tree` 与分层必选 CI 绿灯、确认阻塞项清零并获得人类负责人明确授权后，按既定依赖顺序线性合入 `main`，回收槽位并更新 `[ACTIVE]` 表。**AI 协审不替代托管平台独立人工审批身份。**
+3. **提交 `[MERGE_READY]` 卡**：`00-Exec-Mgr` 验收通过后，向 `00-Lead` 提交单张 `[<id>][MERGE_READY]` 卡（含 `ref, slot, branch, base, head, tree, targeted_tests, reviewer_verdict, rollback`）。
+4. **授权合入与更新账本**：`00-Lead` 核验一次 `tree` 与分层必选 CI 绿灯、确认阻塞项清零并获得人类负责人明确授权后，按既定依赖顺序线性合入 `main`，回收槽位并更新 `[ACTIVE]` 表。**AI 协审不替代托管平台独立人工审批身份。**
 
 ---
 

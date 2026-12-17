@@ -254,7 +254,7 @@ scope_allow=services/auth/**,contracts/auth-v2.yaml,tests/auth/**
 scope_deny=services/billing/**,infra/prod/**,.github/workflows/**
 guards:
   - verify clean worktree via git rev-parse HEAD && git status --short; never stash/reset/clean unknown dirty files
-  - pure linear history: git rev-list --merges base..HEAD == 0
+  - pure linear history: git rev-list --count --merges base..HEAD == 0
   - skipped tests do NOT count as passed; keep implementation lean; zero plaintext secrets/PII/host-IPs
 steps:
   - implement replay guard per contracts/auth-v2.yaml#L45-L82
@@ -323,26 +323,26 @@ next=exec_mgr_precheck_and_submit_merge_ready
 type=handoff
 from=00-Exec-Mgr
 to=00-Lead
-item=T-104
+ref=issue-104 PR#48
 slot=12
 branch=feat/token-refresh-guard
-base_sha=1111111111111111111111111111111111111111
-head_sha=3333333333333333333333333333333333333333
-head_tree=4444444444444444444444444444444444444444
+base=1111111111111111111111111111111111111111
+head=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
 merges=0
 worktree_clean=true
 targeted_tests:
   - npm --prefix services/auth run lint -> exit 0
   - npm --prefix services/auth test -- --runInBand -> passed=24 failed=0 skipped=1
 reviewer_verdict=PASS_BOUNDED (00-RO-Reviewer @ 33333333)
-rollback_ref=git revert 3333333333333333333333333333333333333333 (base=11111111)
-next=verify_head_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
+rollback=git revert 3333333333333333333333333333333333333333 (base=11111111)
+next=verify_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
 ```
 
 #### (5) `[<id>][Urgent-Bench]` 一行 FYI — 紧急台架直派抄送（前台 → `00-Exec-Mgr` & `00-Lead`）
 
 ```text
-[FYI][Urgent-Bench] item=T-209 slot=03@66666666 operator=03-device action=usb_flash_and_boot_log exec_mgr=PAUSE_SLOT_03 lead=BACKFILL_ACTIVE_LEDGER_TAKEOVER_AND_RELEASE
+[FYI][Urgent-Bench] type=status ref=issue-209 slot=03 head=66666666 operator=03-device action=usb_flash_and_boot_log exec_mgr=PAUSE_SLOT_03 lead=BACKFILL_ACTIVE_LEDGER_TAKEOVER_AND_RELEASE
 ```
 
 > 完整 `[<id>][Urgent-Bench]` 直派报文、`[<id>][Hold]` 与 `[<id>][Delta]` 模板见 [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md)。
@@ -462,7 +462,7 @@ https://github.com/LightningFlashEvE/AI-Engineering-Template
 | 4 | **`02` 服务端槽位（三模型）** | Writer Lead 静默接单（不发 `"Got it"`），直验 `git rev-parse HEAD` & `git status --short`，纯线性开发实测；槽位内 Fast Co-Reviewer 快速复核边界条件，提交本地提交并向 `00-Exec-Mgr` 回传 `[Receipt]`（`passed=24 failed=0 skipped=1`）。 |
 | 5 | **`00-RO-Reviewer` 只读协审** | `00-Exec-Mgr` 发起 `[Co-Review]`（`window=10m`）；`00-RO-Reviewer` 只读核验冻结 `candidate` 与 `tree` SHA，聚焦正确性、兼容性与零明文密钥，返回 `PASS_BOUNDED`。 |
 | 6 | **`00-Exec-Mgr` → `00-Lead`** | `00-Exec-Mgr` 亲验槽位状态无误后提交单张紧凑 `[MERGE_READY]` 卡给 `00-Lead`。 |
-| 7 | **`00-Lead` + 分层 CI + 人类批准** | `00-Lead` 核验一次 `head_tree`，在授权下 push 并开 PR#48；分层 CI 绿灯后，前台向人类呈报三行结论摘要与决策选项；人类批准合入。 |
+| 7 | **`00-Lead` + 分层 CI + 人类批准** | `00-Lead` 核验一次 `tree`，在授权下 push 并开 PR#48；分层 CI 绿灯后，前台向人类呈报三行结论摘要与决策选项；人类批准合入。 |
 | 8 | **合入、回收与续接** | `00-Lead` 线性合入 PR#48、更新 `[ACTIVE]` 表；槽位 `02` 清理分支待命，`00-Exec-Mgr` 基于最新 `main` 解锁派发槽位 `01` 客户端适配。（期间若硬件台架出现紧急刷机排障，前台可直派操作者立即执行并抄送一行 FYI，与本主线零互踩。） |
 
 ---
@@ -488,8 +488,11 @@ https://github.com/LightningFlashEvE/AI-Engineering-Template
 | [docs/templates/TASK.md](docs/templates/TASK.md) | 双轨任务契约卡模板（Human Track + `[Handoff]`） |
 | [docs/templates/HANDOFF.md](docs/templates/HANDOFF.md) | 交付报告模板（Human Track + `[Receipt]` + `[MERGE_READY]`） |
 | [docs/templates/ADR.md](docs/templates/ADR.md) | 架构决策记录（ADR）模板 |
-| [.github/ISSUE_TEMPLATE/task.md](.github/ISSUE_TEMPLATE/task.md) | GitHub 工单模板 |
+| [.github/ISSUE_TEMPLATE/task.yml](.github/ISSUE_TEMPLATE/task.yml) | GitHub 结构化任务工单表单（Issue Form） |
 | [.github/pull_request_template.md](.github/pull_request_template.md) | GitHub PR 审查与诚实测试证据模板 |
+| [.github/workflows/tier0-guard.yml](.github/workflows/tier0-guard.yml) | Tier-0 自动化卫士 CI 工作流（线性历史、空白检查、链接/锚点、YAML 与密钥守卫） |
+| [scripts/check_tier0.py](scripts/check_tier0.py) | 零依赖 Tier-0 仓库体检脚本（本地与 CI 通用） |
+| [LICENSE](LICENSE) | MIT 开源许可证 |
 
 ---
 

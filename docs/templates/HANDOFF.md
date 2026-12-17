@@ -54,17 +54,17 @@ next=exec_mgr_precheck_and_submit_merge_ready
 type=handoff
 from=00-Exec-Mgr
 to=00-Lead
-item=<task-id>
+ref=<issue-or-pr>
 slot=<slot-id>
 branch=<task-branch>
-base_sha=<40-char-base-sha>
-head_sha=<40-char-head-sha>
-head_tree=<40-char-tree-sha>
+base=<40-char-base-sha>
+head=<40-char-head-sha>
+tree=<40-char-tree-sha>
 merges=0
 worktree_clean=true
 targeted_tests:
   - <exact-command> -> passed=<n> failed=0 skipped=<m>
 reviewer_verdict=<PASS_BOUNDED|N/A(T0-T1)>
-rollback_ref=<git revert head_sha / base_sha>
-next=verify_head_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
+rollback=<git revert head / base>
+next=verify_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
 ```

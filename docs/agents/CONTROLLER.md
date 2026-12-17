@@ -34,8 +34,8 @@
 
 ### 规则三：`MERGE_READY` 轻量交付卡（`00-Exec-Mgr` → `00-Lead`）
 - `00-Exec-Mgr` 在确认模块测试通过、写锁干净且必要的只读协审无阻塞项后，向 `00-Lead` 发送单张紧凑 `[<id>][MERGE_READY]` 卡，包含：
-  `item`、`slot`、`branch`、`base_sha`、`head_sha`、`head_tree`、`targeted_tests`、`reviewer_verdict`、`rollback_ref`（完整模板见 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md)）。
-- `00-Lead` 核验一次 `head_tree` 一致性与线性历史后，在负责人授权下执行 `git push`、开 PR、跟踪分层 CI、线性合入、回收槽位并更新 `[ACTIVE]` 表。
+  `ref`、`slot`、`branch`、`base`、`head`、`tree`、`targeted_tests`、`reviewer_verdict`、`rollback`（完整模板见 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md)）。
+- `00-Lead` 核验一次 `tree` 一致性与线性历史后，在负责人授权下执行 `git push`、开 PR、跟踪分层 CI、线性合入、回收槽位并更新 `[ACTIVE]` 表。
 
 ---
 
