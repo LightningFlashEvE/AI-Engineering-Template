@@ -47,7 +47,7 @@
    - `expected`：契约或门禁要求的预期状态。
    - **严禁将预测、静态阅读结论或聊天记忆中的旧槽位快照冒充为 `observed` 实测证据。**
 4. **不可压缩的安全边界**：
-   - 否定约束（`scope_deny`、`no_force_push`、`no_merge`）、独占写锁（`write_lock`）、回滚引用（`rollback` / `rollback_ref`）与未验证边界（`unverified`）必须显式写出，不得为节省 Token 省略。
+   - 否定约束（`scope_deny`、`no_force_push`、`no_merge`）、独占写锁（`write_lock`）、回滚引用（`rollback`）与未验证边界（`unverified`）必须显式写出，不得为节省 Token 省略。
    - **测试诚实性**：测试统计必须拆分 `passed`、`failed`、`skipped`；**`skipped` 严禁计入通过数**。
 5. **增量通信（Delta-Only Follow-ups）**：
    - 首次 `Handoff` 给出完整目标、范围、护栏与验收命令；后续同任务追单仅发送 `[<id>][Delta]` 状态增量，但**凡涉及权限或修改边界变更，必须完整重述新边界**。
@@ -76,7 +76,7 @@ scope_allow=services/auth/**,contracts/auth-v2.yaml,tests/auth/**
 scope_deny=services/billing/**,infra/prod/**,.github/workflows/**
 guards:
   - verify clean worktree via git rev-parse HEAD && git status --short; never stash/reset/clean unknown dirty files
-  - rebase onto base SHA linearly; enforce git rev-list --merges base..HEAD == 0
+  - rebase onto base SHA linearly; enforce git rev-list --count --merges base..HEAD == 0
   - skipped tests do NOT count as passed; report exact pass/fail/skip counts
   - keep implementation lean and maintainable; zero speculative hardening or plaintext secrets
   - do NOT push to main, merge PR, or touch real credentials/production endpoints
@@ -123,18 +123,20 @@ output=PASS_BOUNDED|BLOCKING|INSUFFICIENT_EVIDENCE + findings + evidence
 
 #### 协审裁决回包（`Co-Review-Verdict`）：
 
-协审模型严禁修改被审分支、严禁向 `01..0N` 广播派单，必须在 `window` 时限内核验冻结 `candidate` / `tree` SHA 一致性并给出三态裁决之一：
-- `PASS_BOUNDED`（简写 `PASS`）：在已声明验证边界内通过，无阻塞缺陷。
-- `BLOCKING`（简写 `BLOCKED`）：发现功能正确性、契约破坏、越界修改或明文密钥缺陷，必须退回修复。
-- `INSUFFICIENT_EVIDENCE`（简写 `BLOCKED:EVIDENCE`）：关键路径未实测、`skipped` 掩盖核心验收或 SHA 与工作区不一致。
+协审模型严禁修改被审分支、严禁向 `01..0N` 广播派单，必须在 `window` 时限内核验冻结 `candidate` / `tree` SHA 一致性并给出三态裁决之一（全局统一规范枚举，不再混用简写）：
+- `PASS_BOUNDED`：在已声明验证边界内通过，无阻塞缺陷。
+- `BLOCKING`：发现功能正确性、契约破坏、越界修改或明文密钥缺陷，必须退回修复。
+- `INSUFFICIENT_EVIDENCE`：关键路径未实测、`skipped` 掩盖核心验收或 SHA 与工作区不一致。
 
 ```text
 [T-104][Co-Review-Verdict]
+type=handoff
+reply_to=T-104/Co-Review
+role=ro_reviewer
 ref=issue-104 PR#48
 candidate=3333333333333333333333333333333333333333
 tree=4444444444444444444444444444444444444444
 verdict=PASS_BOUNDED
-wire_gate=PASS
 findings:
   - non_blocking: clock-skew tolerance constant (30s) in token_guard.ts#L64 should be documented in contracts/auth-v2.yaml
 bounded_risks:
@@ -177,32 +179,32 @@ next=exec_mgr_precheck_and_submit_merge_ready
 
 ### 4.4 `[<id>][MERGE_READY]` — 执行经理向 Lead 提交合入就绪卡（`00-Exec-Mgr` → `00-Lead`）
 
-`00-Exec-Mgr` 在目标工作树亲测 `git rev-parse HEAD`、`git status --short`、定向回归与必要只读复核均通过后，向 `00-Lead` 发送单张紧凑 `MERGE_READY` 交付卡；`00-Lead` 核验一次 `head_tree` 一致性后，按负责人书面授权推进 `git push`、开 PR、盯 CI、线性合入与槽位回收：
+`00-Exec-Mgr` 在目标工作树亲测 `git rev-parse HEAD`、`git status --short`、定向回归与必要只读复核均通过后，向 `00-Lead` 发送单张紧凑 `MERGE_READY` 交付卡（与 `[Receipt]` 统一使用 `ref` / `base` / `head` / `tree` / `rollback` 键名）；`00-Lead` 核验一次 `tree` 一致性后，按负责人书面授权推进 `git push`、开 PR、盯 CI、线性合入与槽位回收：
 
 ```text
 [T-104][MERGE_READY]
 type=handoff
 from=00-Exec-Mgr
 to=00-Lead
-item=T-104
+ref=issue-104 PR#48
 slot=12
 branch=feat/token-refresh-guard
-base_sha=1111111111111111111111111111111111111111
-head_sha=3333333333333333333333333333333333333333
-head_tree=4444444444444444444444444444444444444444
+base=1111111111111111111111111111111111111111
+head=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
 merges=0
 worktree_clean=true
 targeted_tests:
   - npm --prefix services/auth run lint -> exit 0
   - npm --prefix services/auth test -- --runInBand -> passed=24 failed=0 skipped=1 (optional_hsm)
 reviewer_verdict=PASS_BOUNDED (00-RO-Reviewer @ 33333333)
-rollback_ref=git revert 3333333333333333333333333333333333333333 (base=11111111)
-next=verify_head_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
+rollback=git revert 3333333333333333333333333333333333333333 (base=11111111)
+next=verify_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
 ```
 
-### 4.5 `[<id>][Urgent-Bench]` 与一行 FYI — 紧急台架 / 现场排障直派例外
+### 4.5 `[<id>][Urgent-Bench]`、`[BenchReceipt]` 与一行 FYI — 紧急台架 / 现场排障直派例外
 
-用于强时效真机台架或现场排障（如 USB 刷写、ADB/串口抓包、应急诊断）。前台（或负责人）**直接向被指操作者下发单次直派（操作者立即执行，无需等 `[ACTIVE]` 账本先改表）**，并同步向 `00-Exec-Mgr` 与 `00-Lead` 抄送一行 FYI：
+用于强时效真机台架或现场排障（如 USB 刷写、ADB/串口抓包、应急诊断）。前台（或负责人）**直接向被指操作者下发单次直派（操作者立即执行，无需等 `[ACTIVE]` 账本先改表）**，并同步向 `00-Exec-Mgr` 与 `00-Lead` 抄送 `type=status` 的一行 FYI：
 
 #### (a) 前台 → 指定操作者（`handoff`，立即执行）：
 
@@ -210,21 +212,35 @@ next=verify_head_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_
 [T-209][Urgent-Bench]
 type=handoff
 mode=urgent_bench_direct_dispatch
-item=T-209
-slot=03@6666666666666666666666666666666666666666
+ref=issue-209
+slot=03
+head=6666666666666666666666666666666666666666
 operator=03-device
 action=flash_and_capture_uart_boot_log_on_connected_bench_unit
 guards:
   - execute immediately without waiting for [ACTIVE] ledger update
   - do NOT rebase, push, or alter unrelated branches on slot=03
   - report raw observed log snippet and exit code directly to Front-Desk
-output=BenchReceipt(item,slot,head,observed_result,device_state)
+output=BenchReceipt(ref,slot,head,observed_result,device_state)
 ```
 
-#### (b) 前台 → `00-Exec-Mgr` & `00-Lead`（单行 FYI，零废话）：
+#### (b) 指定操作者 → 前台（`[BenchReceipt]`，实测回执）：
 
 ```text
-[FYI][Urgent-Bench] item=T-209 slot=03@66666666 operator=03-device action=usb_flash_and_boot_log exec_mgr=PAUSE_SLOT_03 lead=BACKFILL_ACTIVE_LEDGER_TAKEOVER_AND_RELEASE
+[T-209][BenchReceipt]
+type=handoff
+mode=urgent_bench_direct_dispatch
+ref=issue-209
+slot=03
+head=6666666666666666666666666666666666666666
+observed_result=flash_ok(exit=0); uart_boot_ready_ms=840
+device_state=idle_bench_ready
+```
+
+#### (c) 前台 → `00-Exec-Mgr` & `00-Lead`（单行 `type=status` FYI，绝不唤醒回执）：
+
+```text
+[FYI][Urgent-Bench] type=status ref=issue-209 slot=03 head=66666666 operator=03-device action=usb_flash_and_boot_log exec_mgr=PAUSE_SLOT_03 lead=BACKFILL_ACTIVE_LEDGER_TAKEOVER_AND_RELEASE
 ```
 
 > 说明：`00-Exec-Mgr` 收到一行 FYI 后立即暂停触碰 `slot=03`（无需回复空确认）；`00-Lead` 在共享 `[ACTIVE]` 表补记临时接管与动作结束后的槽位释放。

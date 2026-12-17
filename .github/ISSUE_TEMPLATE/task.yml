@@ -1,0 +1,117 @@
+name: Engineering Task
+description: 人类合作者或 AI 执行槽位的统一任务契约（Unified Task Contract）
+title: "[Task]: "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标与背景（Goal & Context）
+      description: 清晰说明要解决的问题、业务目标与预期结果。
+      placeholder: 例如：为刷新令牌接口增加防重放校验，保持旧版客户端 7 天兼容期。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk
+    attributes:
+      label: 风险等级（Risk Tier · T0–T4）
+      description: 按故障爆炸半径与不可逆程度选择（不以改动行数衡量）。
+      options:
+        - "T0 — 文案 / 样式 / 极低风险局部微调"
+        - "T1 — 普通单模块功能或常规缺陷修复（快路径，无需强制双签）"
+        - "T2 — 复杂模块逻辑 / 核心状态机重构（建议只读协审）"
+        - "T3 — 跨模块契约 / 公共接口演进（需 Lead 契约先行 + 合并顺序）"
+        - "T4 — 数据迁移 / 生产发布 / 固件刷写 / 鉴权核心（需专项人工授权）"
+    validations:
+      required: true
+
+  - type: input
+    id: dispatcher
+    attributes:
+      label: 唯一在岗派单人（Dispatcher）
+      description: 常规执行为 00-Exec-Mgr，显式兜底为 00-Lead；严禁双头派单。
+      placeholder: 00-Exec-Mgr
+    validations:
+      required: true
+
+  - type: input
+    id: slot
+    attributes:
+      label: 负责执行槽位（Slot & Write Lock）
+      description: 固定模块槽位（如 slot-01）或隔离临时 Worker（如 ephemeral-t104）。
+      placeholder: slot-02 (write_lock=exclusive:slot-02)
+    validations:
+      required: true
+
+  - type: input
+    id: base_sha
+    attributes:
+      label: 基准分支与 Base SHA
+      description: 切出与线性变基所锚定的远端基准提交。
+      placeholder: origin/main @ <40-char-sha>
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope_allow
+    attributes:
+      label: 允许修改范围（scope_allow）
+      description: 列出允许修改的目录或文件 glob。
+      placeholder: |
+        services/auth/**
+        contracts/auth-v2.yaml
+        tests/auth/**
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope_deny
+    attributes:
+      label: 禁止触碰范围（scope_deny）
+      description: 列出受保护目录、其他模块代码或禁止改动的配置。
+      placeholder: |
+        services/billing/**
+        infra/prod/**
+        .github/workflows/**
+    validations:
+      required: false
+
+  - type: textarea
+    id: contracts
+    attributes:
+      label: 前置依赖与接口契约（Dependencies & Contracts）
+      description: 关联上游任务、跨模块契约文件及合入顺序要求。
+    validations:
+      required: false
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准与实测命令（Acceptance Criteria & Commands）
+      description: 列出必须实际运行的确定性 lint / build / test 命令与通过标准。
+      placeholder: |
+        - `npm --prefix services/auth run lint` -> exit 0
+        - `npm --prefix services/auth test -- --runInBand` -> failed=0（核心用例不可 skipped）
+        - `git rev-list --count --merges <base>..HEAD` -> 0
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: guardrails
+    attributes:
+      label: 工程护栏与测试诚实性（Guardrails & Test Honesty）
+      options:
+        - label: 测试诚实性：拆分报告 passed / failed / skipped，skipped 绝不计入通过
+          required: true
+        - label: 纯线性历史：仅使用 rebase 同步主线，交付前校验 merges == 0 且 git diff --check 通过
+          required: true
+        - label: 精益与脱敏：聚焦正确性、稳定性、可维护性与零明文密钥入库，拒绝过度设计
+          required: true
+
+  - type: textarea
+    id: rollback
+    attributes:
+      label: 权限、兼容性与回滚方案（Permissions & Rollback）
+      description: 说明是否需要额外人工授权（如 push/merge/发版）以及精确回滚步骤。
+    validations:
+      required: false

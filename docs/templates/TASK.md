@@ -31,7 +31,7 @@ scope_allow=<glob-1>,<glob-2>
 scope_deny=<protected-glob-1>,<protected-glob-2>
 guards:
   - verify clean worktree via git rev-parse HEAD && git status --short; never stash/reset/clean unknown dirty files
-  - pure linear history: git rev-list --merges base..HEAD == 0
+  - pure linear history: git rev-list --count --merges base..HEAD == 0
   - skipped tests excluded from pass count; keep code lean and maintainable; zero plaintext secrets/PII/host-IPs
   - no push to main or merge without explicit owner grant
 steps:

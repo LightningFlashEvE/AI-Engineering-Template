@@ -254,7 +254,7 @@ scope_allow=services/auth/**,contracts/auth-v2.yaml,tests/auth/**
 scope_deny=services/billing/**,infra/prod/**,.github/workflows/**
 guards:
   - verify clean worktree via git rev-parse HEAD && git status --short; never stash/reset/clean unknown dirty files
-  - pure linear history: git rev-list --merges base..HEAD == 0
+  - pure linear history: git rev-list --count --merges base..HEAD == 0
   - skipped tests do NOT count as passed; keep implementation lean; zero plaintext secrets/PII/host-IPs
 steps:
   - implement replay guard per contracts/auth-v2.yaml#L45-L82
@@ -323,26 +323,26 @@ next=exec_mgr_precheck_and_submit_merge_ready
 type=handoff
 from=00-Exec-Mgr
 to=00-Lead
-item=T-104
+ref=issue-104 PR#48
 slot=12
 branch=feat/token-refresh-guard
-base_sha=1111111111111111111111111111111111111111
-head_sha=3333333333333333333333333333333333333333
-head_tree=4444444444444444444444444444444444444444
+base=1111111111111111111111111111111111111111
+head=3333333333333333333333333333333333333333
+tree=4444444444444444444444444444444444444444
 merges=0
 worktree_clean=true
 targeted_tests:
   - npm --prefix services/auth run lint -> exit 0
   - npm --prefix services/auth test -- --runInBand -> passed=24 failed=0 skipped=1
 reviewer_verdict=PASS_BOUNDED (00-RO-Reviewer @ 33333333)
-rollback_ref=git revert 3333333333333333333333333333333333333333 (base=11111111)
-next=verify_head_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
+rollback=git revert 3333333333333333333333333333333333333333 (base=11111111)
+next=verify_tree_then_authorized_push_pr_ci_linear_merge_and_update_active_ledger
 ```
 
 #### (5) `[<id>][Urgent-Bench]` 1-Line FYI — Urgent Bypass Notice (Front-Desk → `00-Exec-Mgr` & `00-Lead`)
 
 ```text
-[FYI][Urgent-Bench] item=T-209 slot=03@66666666 operator=03-device action=usb_flash_and_boot_log exec_mgr=PAUSE_SLOT_03 lead=BACKFILL_ACTIVE_LEDGER_TAKEOVER_AND_RELEASE
+[FYI][Urgent-Bench] type=status ref=issue-209 slot=03 head=66666666 operator=03-device action=usb_flash_and_boot_log exec_mgr=PAUSE_SLOT_03 lead=BACKFILL_ACTIVE_LEDGER_TAKEOVER_AND_RELEASE
 ```
 
 > Full `[<id>][Urgent-Bench]` dispatch, `[<id>][Hold]`, and `[<id>][Delta]` templates are documented in [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md).
@@ -463,7 +463,7 @@ Scenario: Upgrade a refresh-token replay-guard contract and update both backend 
 | 4 | **`02` Service Slot (3-Model)** | Writer Lead accepts silently (no `"Got it"`), runs `git rev-parse HEAD` & `git status --short`, implements linearly and runs tests; internal Fast Co-Reviewer checks edge cases read-only; Writer Lead sends `[Receipt]` (`passed=24 failed=0 skipped=1`) to `00-Exec-Mgr`. |
 | 5 | **`00-RO-Reviewer`** | `00-Exec-Mgr` sends `[Co-Review]` (`window=10m`); `00-RO-Reviewer` inspects frozen `candidate` & `tree` SHAs read-only, verifying correctness, v1 compatibility, and zero plaintext secrets, returning `PASS_BOUNDED`. |
 | 6 | **`00-Exec-Mgr` → `00-Lead`** | After verifying live slot state, `00-Exec-Mgr` submits a single compact `[MERGE_READY]` card to `00-Lead`. |
-| 7 | **`00-Lead` + Tiered CI + Owner** | `00-Lead` verifies `head_tree` once, pushes and opens PR#48 under owner grant; Tiered CI turns green; Front-Desk presents a 3-line summary + approval options; Owner approves merge. |
+| 7 | **`00-Lead` + Tiered CI + Owner** | `00-Lead` verifies `tree` once, pushes and opens PR#48 under owner grant; Tiered CI turns green; Front-Desk presents a 3-line summary + approval options; Owner approves merge. |
 | 8 | **Merge, Cleanup & Next Slot** | `00-Lead` linearly merges PR#48 and updates `[ACTIVE]`; slot `02` cleans up its branch; `00-Exec-Mgr` dispatches slot `01` (client) on the new `main` SHA. *(If an urgent live-bench hardware debug arises meanwhile, Front-Desk dispatches the operator directly with a 1-line FYI without colliding with this pipeline.)* |
 
 ---
@@ -491,8 +491,11 @@ Scenario: Upgrade a refresh-token replay-guard contract and update both backend 
 | [docs/templates/TASK.md](docs/templates/TASK.md) | Dual-track task contract template (Human Track + `[Handoff]`) |
 | [docs/templates/HANDOFF.md](docs/templates/HANDOFF.md) | Delivery report template (Human Track + `[Receipt]` + `[MERGE_READY]`) |
 | [docs/templates/ADR.md](docs/templates/ADR.md) | Architecture Decision Record (ADR) template |
-| [.github/ISSUE_TEMPLATE/task.md](.github/ISSUE_TEMPLATE/task.md) | GitHub task issue template |
+| [.github/ISSUE_TEMPLATE/task.yml](.github/ISSUE_TEMPLATE/task.yml) | Structured GitHub Issue Form for engineering tasks |
 | [.github/pull_request_template.md](.github/pull_request_template.md) | GitHub PR review & honest test-evidence template |
+| [.github/workflows/tier0-guard.yml](.github/workflows/tier0-guard.yml) | Executable Tier-0 CI workflow (linear history, whitespace, links/anchors, YAML & secret guard) |
+| [scripts/check_tier0.py](scripts/check_tier0.py) | Zero-dependency Tier-0 repository hygiene script (local & CI) |
+| [LICENSE](LICENSE) | MIT License |
 
 ---
 
