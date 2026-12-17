@@ -2,6 +2,28 @@
 
 All notable changes to **AI Engineering Template** are documented in this file.
 
+## [v0.4.0] - 2026-12-17
+
+### Added
+- **Open-Source Hygiene & Executable Tier-0 CI Dogfooding**: Added standard MIT `LICENSE`, `.gitattributes` (LF enforcement), structured GitHub Issue Form (`.github/ISSUE_TEMPLATE/task.yml`), zero-dependency `scripts/check_tier0.py`, and `.github/workflows/tier0-guard.yml` verifying linear history (`merges == 0`), `git diff --check`, UTF-8 no-BOM / LF, relative links & heading anchors, `.github/` YAML validity, and basic secret patterns.
+- **Model Capability Tiering Matrix**: Added `Tier A` (frontier reasoning & final RO gates), `Tier B` (scoped execution & routine dispatch), and `Tier C` (fast read-only helper) routing boundaries in `docs/agents/README.md` and `docs/agents/CONTROLLER.md`.
+- **Hung/Zombie Session Detection & Safe WIP Handoff (`[Stall-Rescue]`)**: Added read-only hang fingerprint checks and in-place WIP preservation + write-lock transfer protocol in `docs/standards/WORKFLOW.md` and `docs/standards/WIRE_PROTOCOL.md`.
+- **Sprint Surge Parallelism**: Added **Independent RO Review Pool Fan-Out** (zero self-review invariant) and **Elastic Cross-Module Surge Borrowing** (file-disjoint isolated worktrees) in `docs/agents/CONTROLLER.md` and `docs/standards/WORKFLOW.md`.
+- **Review-Loop Circuit Breaker & Release-Cutoff Time-Box Parking**: Added `>= 2` blocking-round escalation (Tier B -> Tier A) and clean isolated worktree parking rules in `docs/standards/WORKFLOW.md`.
+- **Manifest-Scoped Batch Merge Grants vs. Release Hard Gate**: Separated internal `main` batch merge authorization (tolerating in-scope review-fix SHA bumps) from per-action manual approval for release tags, store/OTA publish, prod deploys, and firmware rollout.
+- **Fail-Closed Build Identity Guard & Remote `wrap-job` Hygiene Contract**: Added pre-build non-production package/origin isolation checks, concrete remote heavy-build zero-residue offload rules (`flock` + `EXIT trap`, single root, `--rm --tmpfs`, `>= 30 GiB` disk gate, 24h TTL, optional `remote_hygiene:` in `[Receipt]`), plus CI flake rerun logging and warm-cache `TMPDIR` guardrails in `docs/standards/HARNESS.md`.
+- **Operational Safety Packets & Live Session Rotation**: Added `[<id>][REVOKE]` emergency brake (`FORWARDED_NOT_EXECUTED`), non-replay guard on `outcome_unknown`, `[<id>][Takeover]` route-sync packet, and ordered live session rotation steps in `docs/standards/WIRE_PROTOCOL.md` and `docs/agents/CONTROLLER.md`.
+- **6-Line `T0/T1` Fast-Path Wire Packets & Compact English Agent Init Prompts**: Added low-ceremony `T0/T1` `[Handoff]` / `[Receipt]` blocks, clarified CLI `--body-file` vs. Plain IDE direct paste, and upgraded `docs/agents/README.md` init prompts to compact universal English.
+
+### Fixed
+- Standardized all 4 linear-history guard examples to include `--count` (`git rev-list --count --merges base..HEAD == 0`).
+- Normalized Wire DSL schemas across `[Receipt]`, `[MERGE_READY]`, `[Co-Review-Verdict]`, and `[Urgent-Bench]` (unified `ref`/`base`/`head`/`tree`/`rollback` keys, removed undocumented `wire_gate=PASS`, added `type=handoff` + `reply_to` to verdict, standardized the 3-value verdict enum, separated `slot=`/`head=`, defined `[BenchReceipt]`, and added `type=status` to 1-line `[FYI][Urgent-Bench]`).
+- Aligned the Mermaid topology diagram `00-Exec-Mgr -> Ephemeral` arrow (`overflow / PoC`) with `CONTROLLER.md` off-repo worker routing.
+
+### Changed
+- Trimmed `README.md` and `README.en.md` by ~50% (lines and bytes) to eliminate verbatim Wire DSL and role-table duplication, restoring strict single-source-of-truth links and lower onboarding token cost.
+- Consolidated overlapping templates: `.github/ISSUE_TEMPLATE/task.yml` and `.github/pull_request_template.md` are now canonical GitHub Human Track templates; `docs/templates/TASK.md` and `docs/templates/HANDOFF.md` slimmed to plain-text non-GitHub checklists without duplicate Wire blocks; enriched `docs/templates/ADR.md`.
+
 ## [v0.3.0] - 2026-12-16
 
 ### Added

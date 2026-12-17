@@ -1,44 +1,15 @@
-# 任务契约卡（双轨模板）
+# 任务契约卡（非 GitHub 场景纯文本版）
 
-> **使用说明**：Issue 工单中使用第 1 部分便于人类阅读和讨论；唯一在岗派单人（常规 `00-Exec-Mgr`，显式兜底时 `00-Lead`）向执行槽位或临时受管 Worker 派发任务时，直接使用第 2 部分紧凑英文 `[Handoff]` 报文（详见 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md)）。
+> **单一真源说明**：
+> - **GitHub Issue（Human Track 规范主源）**：直接使用结构化表单 [`.github/ISSUE_TEMPLATE/task.yml`](../../.github/ISSUE_TEMPLATE/task.yml)。
+> - **跨模型派单（Wire Track 规范主源）**：直接复制 [docs/standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md) 中的 `T0/T1` 6 行快路径或 `T2–T4` `[<id>][Handoff]` 模板（本文不再重复粘贴 Wire 报文以防漂移）。
 
-## 1. 对人轨道：工单说明（Human Track）
+仅在无 GitHub Issue（如本地看板、Linear 或纯文本协作）时，复制以下极简任务检查表：
 
-- **Issue / 任务 ID**：
-- **目标与业务背景**：
-- **风险等级（`T0–T4`）、唯一派单人与负责槽位**：
-- **基准分支 / Base SHA**：
-- **允许修改范围（`scope_allow`）/ 禁止触碰范围（`scope_deny`）**：
-- **前置依赖与接口契约**：
-- **验收标准与真实测试命令（`skipped` 不计通过）**：
-- **权限、零明文密钥脱敏与回滚要求**：
-
----
-
-## 2. 对模型轨道：派单报文（Wire Track `[Handoff]`）
-
-```text
-[<task-id>][Handoff]
-type=handoff
-dispatcher=<00-Exec-Mgr|00-Lead>
-slot=<slot-id>
-ref=<issue-id>
-risk=<T0|T1|T2|T3|T4>
-branch=<feat-or-fix-branch>
-base=<40-char-base-sha>
-write_lock=exclusive:<slot-id>
-scope_allow=<glob-1>,<glob-2>
-scope_deny=<protected-glob-1>,<protected-glob-2>
-guards:
-  - verify clean worktree via git rev-parse HEAD && git status --short; never stash/reset/clean unknown dirty files
-  - pure linear history: git rev-list --count --merges base..HEAD == 0
-  - skipped tests excluded from pass count; keep code lean and maintainable; zero plaintext secrets/PII/host-IPs
-  - no push to main or merge without explicit owner grant
-steps:
-  - <step-1>
-  - <step-2>
-accept:
-  - cmd: <exact-lint-or-build-cmd> -> exit 0
-  - cmd: <exact-test-cmd> -> failed=0
-output=Receipt(base,head,tree,checks,unverified,rollback) | Hold(failed_stage,observed,inferred,resume)
-```
+- **任务 ID / 目标与背景**：
+- **风险等级（`T0–T4`）/ 唯一派单人 / 负责槽位与写锁**：`[例如：T2 / 00-Exec-Mgr / slot-02 (write_lock=exclusive:slot-02)]`
+- **基准分支与 Base SHA**：`[origin/main @ <40-char-sha>]`
+- **允许范围（`scope_allow`）/ 禁止范围（`scope_deny`）**：
+- **前置依赖与跨模块契约**：
+- **验收标准与确定性实测命令**（`skipped` 不计入 `passed`；交付前验证 `git rev-list --count --merges base..HEAD == 0`）：
+- **权限边界、零明文密钥脱敏与回滚方案**：
