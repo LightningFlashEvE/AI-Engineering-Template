@@ -4,7 +4,7 @@
 
 > A vendor-neutral multi-agent engineering governance and inter-model communication framework for solo developers, small teams, and human + AI engineering teams.
 
-**Version: v0.4.0 (Battle-Tested Sprint Patterns, Executable Tier-0 CI Dogfooding & Lean Single-Source Docs)** · **License: [MIT](./LICENSE)**
+**Version: v0.5.0 (Multi-Collaborator Governance, Remote-Only Compute Boundary, 4-Stage Release Gating & P0/P1 Parallel Review)** · **License: [MIT](./LICENSE)**
 
 This repository is not about making one AI emit more lines per prompt. It solves how a **human owner and multiple heterogeneous AI agents (Claude, Codex, Gemini, Qwen, and managed subagents) co-maintain a real codebase at high velocity without dispatch collisions, zombie hangs, or bureaucracy**. Works with Codex, Claude Code, Cursor, Antigravity, and multi-agent orchestrators—and stays 100% usable in plain local IDEs.
 
@@ -29,12 +29,12 @@ This repository is not about making one AI emit more lines per prompt. It solves
 
 | Common Multi-Agent Failure Mode | Engineering Solution in This Framework |
 | --- | --- |
-| Main chat blocks for minutes running builds or debugging | **Non-blocking async delegation + direct RO inspection (never ping `00`–`0N` for status)** |
+| Main chat blocks or treats questions as write orders | **Non-blocking async delegation + direct RO lookup + Question != Execution boundary (read-only research & tradeoffs only)** |
 | Split-brain controllers collide, or chat memory relays stale SHAs | **Triad 1-dispatcher-per-slot + single editable `[ACTIVE]` ledger + live `git rev-parse HEAD` / `git status --short`** |
-| Treating all models as equal causes multi-round review ping-pong | **Model Capability Tiering Matrix (Tier A/B/C) + 2-round review circuit breaker & time-box parking** |
-| Zombie sessions hang mid-WIP, or one overloaded module starves a sprint | **Read-only hang forensics + in-place WIP `[Stall-Rescue]` + RO Review Pool fan-out + disjoint surge borrowing** |
-| Per-PR clicks create approval fatigue, or live-bench fixes stall on ledger edits | **Manifest-scoped batch merge grants vs. per-action release/OTA hard gate + urgent bench 1-line FYI + `[REVOKE]` brake** |
-| Concurrent writes, staging builds overwriting prod apps, heavy local builds | **Exclusive write locks + pure linear rebase (`merges == 0`) + fail-closed build identity guard + remote zero-residue `wrap-job`** |
+| External collaborator collisions, mega-issues, or idle QA waits | **Atomic dispatch (`1 Task = 1 Issue = 1 Assignee` + `Closes #N`) + 1 active + 1 zero-conflict hot-standby + reporter self-fixes + external branch redline & lossless attribution takeover** |
+| Model tier mismatch, single-reviewer queues, or P2 nit loops | **Tier A/B/C routing + 1-to-1 parallel independent reviewer fan-out + P0/P1-only merge gating (defer P2 to next milestone) + 2-round circuit breaker** |
+| Internal AI jargon leaks publicly, or CI green fakes release readiness | **100% tool-neutral & privacy-sanitized external comms + standardized QA issue contract + 4-stage release gating (per-device receipts & mandatory independent post-release readback)** |
+| Concurrent writes, staging overwriting prod, or local heavy builds | **Exclusive locks + pure linear rebase (`merges == 0`) + fail-closed build identity + `placement=remote_only local_fallback=deny` (dual-node/NUMA/cloud CI fallback)** |
 | Polite chatter storms, shell-quoting corruption, or `skipped` faking green CI | **Compact English Wire DSL (`T0/T1` 6-line fast path) + Zero-Empty-ACK + `--body-file` + honest counts + Tier-0 CI guard** |
 
 ---
@@ -93,22 +93,22 @@ flowchart TD
 
 This README is a concise map—each rule's full canonical specification lives in a single authoritative document under `docs/` (zero multi-file copy-paste drift):
 
-- **Triad Controller, Model Capability Tiering & Lean Principle** ([CONTROLLER.md](docs/agents/CONTROLLER.md), [docs/agents/README.md](docs/agents/README.md)):
+- **Triad Controller, Question-vs-Execution Boundary & Capability Tiering** ([CONTROLLER.md](docs/agents/CONTROLLER.md), [FRONT_DESK.md](docs/agents/FRONT_DESK.md), [docs/agents/README.md](docs/agents/README.md)):
   - `00-Lead` owns architecture/contracts, the single `[ACTIVE]` ledger, and authorized GitHub writes; `00-Exec-Mgr` is sole routine dispatcher delivering `[MERGE_READY]`; `00-RO-Reviewer` is strictly read-only (zero broadcasts, zero secondhand status).
-  - **Model Capability Tiering**: Lock **Tier A** (frontier reasoning) to cross-layer architecture, async state machines/concurrency bugs, and `T2–T4` final RO gates; assign **Tier B** to scoped features, unit tests, scripts/UI, and routine `00-Exec-Mgr` dispatch; keep **Tier C** strictly read-only for fast search and triage.
-  - **Lean Anti-Overengineering**: Optimize strictly for **functional correctness, runtime stability, clean maintainability, and zero plaintext secrets**—reject bureaucratic ceremony and speculative security-hardening theater.
-- **Exclusive Locks, Surge Parallelism, Stall Rescue & Circuit Breakers** ([WORKFLOW.md](docs/standards/WORKFLOW.md), [MODULE.md](docs/agents/MODULE.md)):
-  - Fixed slots enforce `write_lock=exclusive:<slot>` (optional Module 3-Model keeps writes solely on Writer Lead), pure linear rebases (`git rev-list --count --merges base..HEAD == 0`), and never blindly `stash`/`reset`/`clean` unknown dirty files.
-  - **Sprint Surge Parallelism**: Fan out reviews across an **Independent RO Review Pool** (`reviewer != author`) when `00-RO-Reviewer` queues up; borrow idle cross-module coders onto fresh isolated worktrees with file-disjoint write locks (removing reassigned items from the original coder's queue first).
-  - **Hung-Session `[Stall-Rescue]`**: When a session is idle `> 15–30m` with stagnant file mtimes and zero active build/test child processes, revoke/freeze the old write lock first, preserve uncommitted WIP intact in place, and hand the slot to an idle rescuer.
-  - **Review-Loop Circuit Breaker**: After `>= 2` blocking review rounds on the same defect cluster (or hitting a release-cutoff time-box such as 15m), immediately either escalate from Tier B to Tier A or cleanly park the committed branch on its isolated worktree.
-- **Batch Merge Grants, Emergency Brakes & Live Session Rotation** ([CONTROLLER.md](docs/agents/CONTROLLER.md), [WORKFLOW.md](docs/standards/WORKFLOW.md)):
-  - Internal `main` integration supports single-PR grants or **Manifest-Scoped Batch Merge Grants** (auto-surviving in-scope review-fix SHA bumps once `00-Exec-Mgr` pre-check + independent RO `PASS_BOUNDED` + green required CI all hold). **External/irreversible actions** (release tags, store/OTA publish, prod deploys, firmware rollout) always stay **per-action manual approval**.
-  - `[REVOKE]` freezes all pending pushes/merges/builds immediately (`exec_state=FORWARDED_NOT_EXECUTED` on relays). Live session/plan rotations cut over idle workers first → await busy receipts → busy workers → `00-Exec-Mgr` last → blacklist closed IDs & broadcast `[Takeover]`.
-- **Tiered CI Dogfooding, Build Identity Isolation & Zero-Residue Offload** ([HARNESS.md](docs/standards/HARNESS.md)):
+  - **Question != Execution & Autonomy Gradient**: Questions/hypotheses trigger read-only investigation + conclusions/evidence/tradeoffs/recommendation ONLY—never execution. Clear internal bugfixes, remote compute scheduling, and conflict-free pre-staging run autonomously; explicit single-decision owner gates apply ONLY to **product direction tradeoffs, external branch takeover, or formal external releases**.
+  - **Model Capability Tiering & Lean Discipline**: Lock **Tier A** to cross-layer architecture, async state machines/concurrency bugs, and `T2–T4` final RO gates; assign **Tier B** to scoped features, tests, scripts/UI, and routine dispatch; keep **Tier C** strictly read-only. Optimize strictly for **functional correctness, runtime stability, clean maintainability, and zero plaintext secrets**.
+- **Multi-Collaborator Governance, 1+1 Hot-Standby Pipeline & External Branch Redlines** ([WORKFLOW.md](docs/standards/WORKFLOW.md), [CONTRIBUTING.md](CONTRIBUTING.md)):
+  - **Atomic Dispatch & Hot-Standby Pipeline**: Enforce `1 Task = 1 Independent Issue = 1 Assignee` (explicit allowed file scope, verification command, and `Closes #N`; forbid multi-person mega-issues). Sustain a dynamic **"1 active coding + 1 zero-conflict hot-standby"** pipeline via thin-contract-first + strict single-file write-lock isolation so contributors never idle waiting on prior device QA.
+  - **Reporter Self-Fixes & External Branch Redline**: External collaborator issues default to reporter self-fixes. Never push, rebase, force-push, modify, or merge external branches without explicit owner approval; approved takeovers follow the **lossless takeover pattern** (fetch read-only → rebuild linearly on a new internal branch preserving original `Author` & `Co-authored-by` → close old draft with thanks after merge).
+- **Full-Mobilization 1-to-1 Parallel Review, P0/P1-Only Gating, Stall Rescue & Circuit Breakers** ([WORKFLOW.md](docs/standards/WORKFLOW.md), [MODULE.md](docs/agents/MODULE.md)):
+  - Fixed slots enforce `write_lock=exclusive:<slot>`, pure linear rebases (`git rev-list --count --merges base..HEAD == 0`), and never blindly `stash`/`reset`/`clean` unknown dirty files; supports file-disjoint surge borrowing and in-place WIP `[Stall-Rescue]`.
+  - **1-to-1 Parallel Reviewer Fan-Out & P0/P1-Only Gating**: Mobilize idle reviewers into an independent RO review pool (`reviewer != author`) for 1-to-1 parallel PR fan-out; merge gating blocks strictly **P0/P1 correctness/stability/contract/secret defects** (defer P2 nits cleanly to next-milestone issues—zero P2 nit loops) while parallel pre-staging dependent tasks and local signing/verification scripts. Escalate to Tier A or cleanly park after `>= 2` blocking rounds or hitting a release time-box.
+- **4-Stage Release Gating, Tool-Neutral External Collaboration & Live Rotation** ([WORKFLOW.md](docs/standards/WORKFLOW.md), [WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md)):
+  - **4-Stage Release Gating**: Strictly separate (1) Mainline Code Merge → (2) Verified Signed Candidate Package (exact commit/tree/SHA-256/signing cert consistency) → (3) Per-Device Real-Hardware Structured Receipts (`version`/`main_sha40`/`artifact_sha256`/`device`/`verdict`/`T1..T4`; CI/synthetic tests never substitute for real-device QA) → (4) Per-action owner-approved Formal Release + **mandatory independent post-release readback** from actual public download & in-app update endpoints. Internal `main` integration still supports manifest-scoped batch merge grants, `[REVOKE]` emergency brakes, and ordered live session rotation (`[Takeover]`).
+  - **100% Tool-Neutral & Privacy-Sanitized External Comms**: Zero internal AI model names, agent slot IDs, orchestration commands, intranet IPs/hosts, local paths, or private user content in public GitHub issues, PRs, comments, release notes, or team boards. Standardized QA acceptance issues specify "What to test", "What to return", direct artifact URL, and SHA-256, with synthetic summaries explicitly marked as not replacing real-device QA.
+- **Tiered CI, Remote-Only Compute Boundary & Zero-Privacy Diagnostics** ([HARNESS.md](docs/standards/HARNESS.md)):
   - **Executable Tier-0 Guard**: Ships with zero-dependency [scripts/check_tier0.py](scripts/check_tier0.py) and [.github/workflows/tier0-guard.yml](.github/workflows/tier0-guard.yml) verifying linear history, `git diff --check`, UTF-8 no-BOM / LF, relative links & heading anchors, `.github/` YAML validity, and basic secret patterns.
-  - **Fail-Closed Build Identity Guard**: Non-production API/backend origins must fail closed before compilation if asked to emit production package/bundle IDs or release container tags.
-  - **Remote `wrap-job` Hygiene & CI Flake Discipline**: Offload heavy builds to a single remote root (`flock` + `EXIT trap` + `--rm --tmpfs` + `>= 30 GiB` disk gate + 24h TTL; pausing auto-CI never bans compliant `wrap-job` offload). Log exact job ID + diff-unrelated proof on CI flake reruns; isolate `TMPDIR` and avoid slow cloud cache churn on warm self-hosted runners.
+  - **Hard Remote-Only Compute Boundary (`placement=remote_only local_fallback=deny`)**: Native/mobile/web builds, batch tests, emulators, stress runs, retries, WSL, and local containers all count as local and must stay on designated remote build/CI nodes (with NUMA affinity, lock-free offline-cache reuse, dual-node `wrap-job` zero-residue offload, and seamless fallback to remote GitHub Actions / cloud CI when direct LAN SSH is unavailable—never silent local fallback). Local machines stay reserved for lightweight coordination, signing, and USB hardware flashing/testing. Paired with fail-closed build identity guards and zero-privacy segmented timing logs + stripped binary/stack cross-checking for hard real-device ANR/latency triage.
 
 ---
 
@@ -166,7 +166,7 @@ Preserve existing working tooling and make no destructive migrations. Wait for m
 
 - Use the compact **English** copy-paste initialization prompts in [docs/agents/README.md](docs/agents/README.md) to boot `00` controllers, `01..0N` slots, and read-only reviewers.
 - Run `python3 scripts/check_tier0.py` locally anytime (zero third-party dependencies) to verify UTF-8/LF, relative links, heading anchors, `.github/` YAML, and basic secret patterns.
-- Pin the template version (`v0.4.0`) in your project docs and adopt future refinements selectively via [CHANGELOG.md](CHANGELOG.md).
+- Pin the template version (`v0.5.0`) in your project docs and adopt future refinements selectively via [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -196,13 +196,13 @@ Project/
 | --- | --- |
 | [README.md](README.md) | Complete Simplified Chinese documentation (full structural parity) |
 | [LICENSE](LICENSE) | MIT License |
-| [CHANGELOG.md](CHANGELOG.md) | Release history (`v0.1.0` → `v0.4.0`) |
+| [CHANGELOG.md](CHANGELOG.md) | Release history (`v0.1.0` → `v0.5.0`) |
 | [AGENTS.md](AGENTS.md) | Root governance charter & navigation hub |
 | [BOOTSTRAP.md](BOOTSTRAP.md) | New-project onboarding & existing-repo incremental adoption guide |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Unified collaboration rules for human & AI contributors |
-| [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md) | **Dual-track protocol, 3-state anti-storm rules, full English Wire DSL suite (`T0/T1` fast path, `[Stall-Rescue]`, `[REVOKE]`, `[Takeover]`) & non-replay safety** |
-| [docs/standards/WORKFLOW.md](docs/standards/WORKFLOW.md) | Risk tiers (`T0–T4`), anti-collision dispatch, surge borrowing, stall rescue, review circuit breakers, batch merge grants & release hard gates |
-| [docs/standards/HARNESS.md](docs/standards/HARNESS.md) | Tiered CI (with `ci-gate` snippet), flake discipline, fail-closed build identity guard & remote `wrap-job` zero-residue offload |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Unified rules for human collaborators & AI (atomic dispatch, external branch redline & QA contract) |
+| [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md) | **Dual-track protocol, 3-state anti-storm rules, full English Wire DSL suite, 100% tool-neutral external sanitization & non-replay safety** |
+| [docs/standards/WORKFLOW.md](docs/standards/WORKFLOW.md) | Risk tiers (`T0–T4`), question-vs-execution boundary, atomic collaborator dispatch, 1+1 hot-standby pipeline, lossless external takeover, 1-to-1 parallel review, P0/P1 gating, 4-stage release & post-release readback |
+| [docs/standards/HARNESS.md](docs/standards/HARNESS.md) | Tiered CI, `placement=remote_only local_fallback=deny` dual-node/cloud CI offload, NUMA/lock-free cache reuse, fail-closed build identity & zero-privacy ANR diagnostics |
 | [docs/agents/README.md](docs/agents/README.md) | Four-tier topology, **Model Capability Tiering Matrix** & compact **English** agent init prompts |
 | [docs/agents/FRONT_DESK.md](docs/agents/FRONT_DESK.md) | Front-Desk (non-blocking RO lookup, urgent bench dispatch & `[REVOKE]` brake) |
 | [docs/agents/CONTROLLER.md](docs/agents/CONTROLLER.md) | `00` Triad Controller, RO Review Pool fan-out, batch grants & live session rotation |

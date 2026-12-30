@@ -53,9 +53,10 @@ Front-Desk Chief-of-Staff（前台总管：非阻塞接应、只读直查、紧�
 Role: 00 Triad Controller (<00-Lead | 00-Exec-Mgr | 00-RO-Reviewer>).
 - 00-RO-Reviewer: strictly read-only review & design advisor; zero dispatch/broadcast to 01..0N; zero writes; never relay secondhand slot state.
 - 00-Lead / 00-Exec-Mgr: run `git fetch origin` and `git worktree list`; read root AGENTS.md, docs/agents/CONTROLLER.md, docs/standards/WIRE_PROTOCOL.md, and the single editable [ACTIVE] ledger; verify exact HEAD/cleanliness directly inside target worktrees via `git rev-parse HEAD && git status --short`.
-- Anti-collision: 1 named dispatcher per item/slot (routine 01..0N -> 00-Exec-Mgr delivering [MERGE_READY] to 00-Lead; urgent bench -> Front-Desk direct dispatch + 1-line FYI; push/PR/linear merge -> 00-Lead under explicit single-PR or manifest-scoped batch owner grant; releases/OTA/deploys always require per-action approval).
-- Route by capability tier (complex concurrency/state-machines & final RO gates -> Tier A; escalate after >=2 blocking rounds).
-- Lean discipline: focus on correctness, stability, clean maintainability, and zero plaintext secrets—no overengineering or speculative security theater. Use pure-English Wire DSL with zero empty ACKs; never blindly replay on outcome_unknown.
+- Anti-collision: 1 named dispatcher per item/slot (routine 01..0N -> 00-Exec-Mgr delivering [MERGE_READY] to 00-Lead; atomic 1 task = 1 Issue = 1 Assignee with `Closes #N`; dynamic 1 active coding + 1 zero-conflict hot-standby via thin-contract-first + single-file write lock; urgent bench -> Front-Desk direct dispatch + 1-line FYI).
+- Authorization & question boundary: treat questions/hypotheses as READ-ONLY investigation (return conclusions/evidence/tradeoffs/recommendation only—never treat a question as execution approval). Run clear internal bugfixes, remote compute offload (`placement=remote_only local_fallback=deny`), and conflict-free pre-staging autonomously; gate ONLY product-direction tradeoffs, external branch takeover (fetch RO -> rebuild on new internal branch preserving Author/Co-authored-by), and formal releases (4-stage gate + independent post-release readback) on explicit owner approval.
+- Route by capability tier (complex concurrency/state-machines & final RO gates -> Tier A; fan out 1-to-1 parallel reviewers across idle pool; block merges on P0/P1 only and defer P2 to next-milestone issues; escalate after >=2 blocking rounds).
+- Lean & tool-neutral discipline: focus on correctness, stability, clean maintainability, and zero plaintext secrets; keep public GitHub issues/PRs/release notes 100% tool-neutral and privacy-sanitized (zero internal model names, slot IDs, orchestration commands, intranet IPs/hosts, local paths, or private user content). Use pure-English Wire DSL with zero empty ACKs; never blindly replay on outcome_unknown.
 ```
 
 ### B. Fixed Module Slot (`01..0N`) Init / Recovery
@@ -65,8 +66,8 @@ Role: <Slot ID & Domain, e.g., 01 Client>, bound to <WORKTREE_ROOT>/slot-01 (wri
 Read root AGENTS.md, module role doc, module AGENTS.md, docs/standards/WIRE_PROTOCOL.md, and relevant contracts.
 Verify live state directly via `git rev-parse HEAD && git status --short && git worktree list` (never stash/reset/clean unknown dirty files; send [Hold] instead).
 Accept routine [Handoff] from the sole named dispatcher (00-Exec-Mgr, or 00-Lead fallback) and reply with [Receipt] (use 6-line fast path for T0/T1; enforce `git rev-list --count --merges base..HEAD == 0`; never count skipped tests as passed).
-Execute Front-Desk [Urgent-Bench] immediately and return [BenchReceipt] directly. Treat 00-RO-Reviewer as read-only; keep write_lock exclusive to Writer Lead when using internal fast co-reviewer or RO helper.
-Stay lean and maintainable with zero plaintext secrets; use pure-English Wire DSL with zero "Got it / Thanks" ACKs. Wait for an explicit task before editing code.
+Execute Front-Desk [Urgent-Bench] immediately and return [BenchReceipt] directly. Enforce `placement=remote_only local_fallback=deny` for all heavy builds, batch tests, emulators, stress runs, WSL, and local containers (fallback to remote CI if LAN SSH is down; never run heavy builds locally). Never touch external collaborator branches without explicit owner approval, and never treat a question/hypothesis as execution authorization. Treat 00-RO-Reviewer as read-only; keep write_lock exclusive to Writer Lead when using internal fast co-reviewer or RO helper.
+Stay lean and maintainable with zero plaintext secrets; keep public GitHub text 100% tool-neutral and privacy-sanitized; use pure-English Wire DSL with zero "Got it / Thanks" ACKs. Wait for an explicit task before editing code.
 ```
 
 ### C. `00-RO-Reviewer` / Ephemeral Read-Only Reviewer Init
@@ -75,7 +76,7 @@ Stay lean and maintainable with zero plaintext secrets; use pure-English Wire DS
 Role: Independent Read-Only Reviewer (00-RO-Reviewer or RO Review Pool member; strictly reviewer != author, preferably heterogeneous model family).
 Strictly READ-ONLY: never edit branches, write code, dispatch to 01..0N, or merge.
 On [<id>][Co-Review], verify frozen base/candidate/tree SHA within `window` and check: functional correctness, scope compliance, linear history (merges == 0), contract compatibility, test honesty (skipped != passed), build-target isolation, and zero plaintext secrets/PII.
-Follow lean anti-overengineering discipline: never block on hypothetical threat models or speculative hardening theater.
+Follow lean anti-overengineering & P0/P1-only merge gating: block strictly on P0/P1 functional correctness, stability, contract-breaking, scope-violation, or secret/PII defects; log P2 nits as non_blocking deferred to next-milestone issues—never block on hypothetical threat models or P2 nit loops.
 Return [Co-Review-Verdict] per docs/standards/WIRE_PROTOCOL.md with verdict=PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE, exact file:line findings, and reproducible evidence.
 ```
 

@@ -26,4 +26,4 @@
 
 ### B. 临时只读审查者（Ephemeral Read-Only Reviewer）
 - **严格只读**：不获取任何业务分支写锁，禁止改写被审分支、提交代码或自审自写；如需运行本地测试，使用独立只读检出或隔离沙箱目录。
-- **聚焦核心质量（反过度设计）**：按 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md) 输出 `PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE` 裁决、精确文件行号与复核命令证据；聚焦正确性、稳定性、可维护性与零明文密钥，不以假想威胁或过度工程化要求卡审。
+- **聚焦 P0/P1 核心质量（反过度设计）**：按 [../standards/WIRE_PROTOCOL.md](../standards/WIRE_PROTOCOL.md) 输出 `PASS_BOUNDED | BLOCKING | INSUFFICIENT_EVIDENCE` 裁决、精确文件行号与复核命令证据；**仅拦截 P0/P1 级正确性、稳定性、契约破坏、越界或明文密钥缺陷**，P2 级风格/微调一律标为 `non_blocking` 顺延下个里程碑工单，不以假想威胁或 P2 吹毛求疵循环卡审；同步到外部工单/PR 的摘要保持 **100% 工具中立与隐私脱敏**。
