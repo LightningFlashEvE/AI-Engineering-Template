@@ -104,14 +104,14 @@ AI 会话偶发无报错卡死（如空终端句柄残留、子进程已退出�
 
 ## 6. 四阶段发布门禁与发版后强制独立回读（4-Stage Release Gating）
 
-合入 `main` **绝不等于**对外发布。**正式打 Tag、应用商店 / OTA 发布、数据库迁移、生产部署、特性开关全量放量与硬件固件下发一律属于外部不可逆动作，永不纳入批量合入授权**，必须严格分离以下 **4 道独立门禁**：
+合入 `main` **绝不等于**对外发布。**正式打 Tag、应用商店 / OTA 发布、数据库迁移、生产部署、特性开关全量放量与硬件固件下发一律属于外部不可逆动作，永不纳入批量合入授权**——每次发布必须遵循独立发布检查单，完整记录**版本号、产物哈希摘要、兼容性基线与已验证回滚方案**，并严格分离以下 **4 道独立门禁**：
 
 | 阶段 | 门禁名称 | 硬性验收证据（不可跳过或相互替代） |
 | --- | --- | --- |
 | **Stage 1** | **主线代码合入（Mainline Code Merge）** | 线性历史（`merges == 0`）、P0/P1 独立只读协审 `PASS_BOUNDED`、分层 CI 全绿、分支保护与审批满足 |
-| **Stage 2** | **已签名候选包校验（Verified Signed Candidate Package）** | 校验候选产物的**精确 `commit`、`tree`、`artifact_sha256` 与正式签名证书指纹**四重一致，确认 Fail-Closed 生产包名/源站身份无误 |
+| **Stage 2** | **已签名候选包与发布基线校验（Verified Signed Candidate Package）** | 校验候选产物的**精确 `commit`、`tree`、`artifact_sha256` 与正式签名证书指纹**四重一致，确认 Fail-Closed 生产包名/源站身份无误，并在发布检查单中锁定**版本号、兼容性基线与已验证回滚方案** |
 | **Stage 3** | **逐设备真机结构化验收回执（Per-Device Real-Hardware Structured Receipts）** | 针对目标测试矩阵每台真机收回结构化回执，必填字段：`version`、`main_sha40`、`artifact_sha256`、`device`、`verdict` 及分级测试项 `T1..T4` 实测结果；**严禁以 CI 或合成/模拟器测试替代真机 QA** |
-| **Stage 4** | **正式对外发布 + 强制独立发版后回读（Formal Release + Mandatory Independent Post-Release Readback）** | 取得人类负责人**逐次人工硬审批**后执行发布；发布完成后**强制从真实公开下载入口与应用内更新清单（In-App Update Endpoint）执行独立回读校验**（核对版本号、URL 可达性、内容哈希与签名一致），回读全绿方才宣告发版闭环 |
+| **Stage 4** | **正式对外发布 + 强制独立发版后回读（Formal Release + Mandatory Independent Post-Release Readback）** | 复核发布检查单（版本号、产物哈希、兼容性基线、回滚方案）并取得人类负责人**逐次人工硬审批**后执行发布；发布完成后**强制从真实公开下载入口与应用内更新清单（In-App Update Endpoint）执行独立回读校验**（核对版本号、URL 可达性、内容哈希与签名一致），回读全绿方才宣告发版闭环 |
 
 ### 标准化 QA 验收工单契约（Standardized QA Acceptance Issue Contract）
 

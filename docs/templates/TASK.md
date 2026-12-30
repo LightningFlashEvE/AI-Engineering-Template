@@ -7,7 +7,7 @@
 仅在无 GitHub Issue（如本地看板、Linear 或纯文本协作）时，复制以下极简任务检查表（坚守 `1 Task = 1 Issue = 1 Assignee`，禁止多人巨无霸工单；对外公开协作保持 100% 工具中立与隐私脱敏）：
 
 - **任务 ID / 目标与背景 / 唯一 Assignee（PR 自动关单 `Closes #N`）**：
-- **风险等级（`T0–T4`）/ 唯一派单人 / 负责槽位与单文件写锁**（活跃编码或零冲突热备）：`[例如：T2 / 00-Exec-Mgr / slot-02 (write_lock=exclusive:slot-02)]`
+- **风险等级（`T0–T4`）/ 写锁边界与流水线状态**（活跃编码或零冲突热备；公开协作面板不填内部槽位 ID 或编排会话句柄）：`[例如：T2 / active-coding | hot-standby (disjoint files: services/auth/**)]`
 - **基准分支与 Base SHA**：`[origin/main @ <40-char-sha>]`
 - **允许范围（`scope_allow`）/ 禁止范围（`scope_deny`）**：
 - **前置依赖、薄契约与算力约束**（重构建/批量测试/模拟器/WSL/容器强制 `placement=remote_only local_fallback=deny`）：
