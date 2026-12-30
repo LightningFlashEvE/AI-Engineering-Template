@@ -105,7 +105,8 @@ guards:
   - rebase onto base SHA linearly; enforce git rev-list --count --merges base..HEAD == 0
   - skipped tests do NOT count as passed; report exact pass/fail/skip counts
   - keep implementation lean and maintainable; zero speculative hardening or plaintext secrets
-  - do NOT push to main, merge PR, or touch real credentials/production endpoints
+  - enforce placement=remote_only local_fallback=deny for heavy builds/tests/emulators (fallback to remote CI if LAN SSH is down)
+  - do NOT push to main, merge PR, or touch external collaborator branches/real credentials/production endpoints
 steps:
   - update refresh-token replay guard per contracts/auth-v2.yaml#L45-L82
   - add deterministic replay and clock-skew unit tests in tests/auth/
@@ -150,8 +151,8 @@ output=PASS_BOUNDED|BLOCKING|INSUFFICIENT_EVIDENCE + findings + evidence
 #### 协审裁决回包（`Co-Review-Verdict`）：
 
 协审模型严禁修改被审分支、严禁向 `01..0N` 广播派单，必须在 `window` 时限内核验冻结 `candidate` / `tree` SHA 一致性并给出三态裁决之一（全局统一规范枚举，不再混用简写）：
-- `PASS_BOUNDED`：在已声明验证边界内通过，无阻塞缺陷。
-- `BLOCKING`：发现功能正确性、契约破坏、越界修改或明文密钥缺陷，必须退回修复。
+- `PASS_BOUNDED`：在已声明验证边界内通过，无 P0/P1 阻塞缺陷（P2 风格或非阻塞微调一律写入 `non_blocking` 并顺延至下个里程碑工单，绝不卡审）。
+- `BLOCKING`：仅用于 **P0/P1 级**功能正确性、稳定性、契约破坏、越界修改或明文密钥缺陷，必须退回修复。
 - `INSUFFICIENT_EVIDENCE`：关键路径未实测、`skipped` 掩盖核心验收或 SHA 与工作区不一致。
 
 ```text
@@ -194,8 +195,8 @@ checks:
   - npm --prefix services/auth run lint -> exit 0
   - npm --prefix services/auth test -- --runInBand -> passed=24 failed=0 skipped=1 (skipped_not_counted_as_pass)
   - git diff --check 1111111111111111111111111111111111111111..3333333333333333333333333333333333333333 -> exit 0
-remote_hygiene:  # optional: include when using remote wrap-job heavy-build offload
-  - node=remote-build-01 src_sha256=aaaa... artifact_sha256=bbbb... cleanup=CLEANUP_OK free_gib=68
+remote_hygiene:  # required whenever remote wrap-job / cloud CI heavy offload is used
+  - placement=remote_only local_fallback=deny node=remote-build-01 src_sha256=aaaa... artifact_sha256=bbbb... cleanup=CLEANUP_OK free_gib=68
 unverified:
   - HSM PKCS#11 hardware signing test skipped locally (no physical dongle attached); requires hardware CI runner
 deps_and_order:
@@ -397,13 +398,14 @@ printf '%s\n' "$wire_payload" > "$msg_file"
 gh pr comment 48 --body-file "$msg_file"
 ```
 
-### 5.2 零密钥与零隐私脱敏红线
+### 5.2 100% 工具中立、零密钥与零隐私对外协作红线
 
-在任何跨模型报文（特别是发往外部或异构协审模型的 `[Co-Review]` 载荷）、共享 `[ACTIVE]` 账本、PR 描述与仓库文档中，执行**零容忍脱敏**：
+在任何跨模型报文（特别是发往外部或异构协审模型的 `[Co-Review]` 载荷）、公开 GitHub Issue、PR、评论、Release Notes、团队看板与仓库文档中，执行**零容忍脱敏与工具中立原则**：
 
+- **100% 工具中立（对外协作面零内部编排痕迹）**：在公开 GitHub Issue、PR、评论、Release Notes 与外部协作看板中，**严禁出现内部 AI 模型名称、智能体槽位 ID、内部编排工具命令或内部调度术语**；统一使用面向问题与产物的工程语言（如复现步骤、允许路径、验证命令、`Closes #N`、产物 URL 与 SHA-256）。
 - **零凭据**：严禁包含任何 API Key、Bearer Token、私钥、Cookie、数据库连接串或内网签名密钥。
-- **零生产隐私**：严禁包含真实用户个人信息（PII）、生产账单/业务报文原文、未脱敏线上日志。
-- **零主机指纹与会话句柄**：严禁暴露真实生产/内网 IP 地址、真实硬件设备序列号、完整内部编排会话 UUID、个人本地用户名或未归一化的个人绝对磁盘路径（统一使用仓库相对路径或 `<WORKTREE_ROOT>/slot-12` 等占位符）。
+- **零生产隐私**：严禁包含真实用户个人信息（PII）、真实用户内容/业务报文原文、生产账单或未脱敏线上日志。
+- **零主机指纹与本地路径**：严禁暴露真实生产/内网 IP 地址与主机名、真实硬件设备序列号、完整内部编排会话 UUID、个人本地用户名或本地文件系统绝对路径（内部 Wire 报文统一使用仓库相对路径或 `<WORKTREE_ROOT>/slot-12` 等占位符）。
 
 ### 5.3 投递状态未知（`outcome_unknown`）禁止盲目重放
 

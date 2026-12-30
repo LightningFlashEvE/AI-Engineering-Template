@@ -32,11 +32,12 @@
    - 在目标工作树内**直接运行 `git rev-parse HEAD` 与 `git status --short`**（配合 `git worktree list`）核实精确提交与干净度，绝不凭聊天记忆转述旧状态。
    - 若发现来源不明的未提交脏改动，立即停止并上送 `[<id>][Hold]`，**严禁擅自 `git stash`、`git reset --hard` 或 `git clean`**。
    - `git fetch origin` 后基于指定 `base` SHA 创建或纯线性变基任务分支（`git rebase`，交付前确保 `git rev-list --count --merges <base>..HEAD == 0`）。
-3. **精益实现与诚实实测**
-   - 仅在 `scope_allow` 范围内聚焦**功能正确、性能稳定、代码简洁易维护、零明文密钥入库**；**拒绝过度设计与脱离需求的重型防御框架**。
+3. **精益实现、远端唯一重算力与诚实实测**
+   - 仅在 `scope_allow` 范围内聚焦**功能正确、性能稳定、代码简洁易维护、零明文密钥入库**；**拒绝过度设计与脱离需求的重型防御框架**；问题/假设仅做只读调查，绝不把提问当作写授权。
+   - 严格遵守 `placement=remote_only local_fallback=deny`（原生/移动/Web 构建、批量测试、模拟器、压测、重试、WSL 与本机容器全部交远端节点或远端 CI，LAN SSH 不可用时切云 CI，严禁静默回退本机；本机仅保留轻量编辑、签名与 USB 真机台架）。
    - 运行模块分层快检与必测用例；如实拆分 `passed / failed / skipped`（**`skipped` 绝不计入通过**）。
 4. **回传回执与交接**
-   - 完成本地 Commit（或经授权 Push / 更新 PR）后，向派单人回传紧凑英文 `[<id>][Receipt]`（附实测 `git rev-parse HEAD` 与 `tree` SHA、实跑命令与计数、未测边界、回滚方案），并在 PR 中附上对人可读交付摘要（见 [../templates/HANDOFF.md](../templates/HANDOFF.md)）。
+   - 完成本地 Commit（或经授权 Push / 更新 PR）后，向派单人回传紧凑英文 `[<id>][Receipt]`（附实测 `git rev-parse HEAD` 与 `tree` SHA、实跑命令与计数、`remote_hygiene`、未测边界、回滚方案），并在公开 PR 中附上 **100% 工具中立、隐私脱敏**的对人可读交付摘要与 `Closes #N`（见 [../templates/HANDOFF.md](../templates/HANDOFF.md)）。
 5. **收尾复用**
    - 响应 `00-Exec-Mgr` / `00-RO-Reviewer` / CI 反馈 -> 确认 PR 已合入 `main` -> 清理已合并任务分支并**保留固定槽位目录**切回干净待命态。
 
@@ -44,5 +45,5 @@
 
 ## 3. 权限与异常拦截
 
-- 仅允许在已获写锁与授权范围内开发、测试与本地提交；严禁擅自合并 `main`、越界修改其他槽位代码、接触真实密钥或擅自操作生产/实机刷写。
+- 仅允许在已获写锁与授权范围内开发、测试与本地提交；严禁擅自合并 `main`、越界修改其他槽位代码、触碰外部协作者分支、在本机运行重算力任务、接触真实密钥或擅自操作生产/实机刷写。
 - 遇到跨模块契约冲突、上游基线漂移或环境门禁失败时，立即停止猜测性改写并发送 `[<id>][Hold]` 上报 `observed / inferred / expected` 与可选恢复路径。

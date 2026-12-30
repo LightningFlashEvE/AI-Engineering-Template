@@ -1,12 +1,12 @@
 name: Engineering Task
-description: 人类合作者或 AI 执行槽位的统一任务契约（Unified Task Contract）
+description: 原子化统一任务契约（1 Task = 1 Issue = 1 Assignee，对外 100% 工具中立且脱敏）
 title: "[Task]: "
 body:
   - type: textarea
     id: goal
     attributes:
       label: 目标与背景（Goal & Context）
-      description: 清晰说明要解决的问题、业务目标与预期结果。
+      description: 清晰说明要解决的问题、业务目标与预期结果。遵守 1 任务 = 1 独立工单 = 1 负责人（严禁多人巨无霸工单）；公开工单严禁出现内部 AI 模型名、槽位 ID、编排命令、内网 IP/主机、本地路径或用户隐私。
       placeholder: 例如：为刷新令牌接口增加防重放校验，保持旧版客户端 7 天兼容期。
     validations:
       required: true
@@ -26,20 +26,20 @@ body:
       required: true
 
   - type: input
-    id: dispatcher
+    id: owner
     attributes:
-      label: 唯一在岗派单人（Dispatcher）
-      description: 常规执行为 00-Exec-Mgr，显式兜底为 00-Lead；严禁双头派单。
-      placeholder: 00-Exec-Mgr
+      label: 唯一负责人与自动关单约定（Single Assignee & Auto-Close）
+      description: 填写唯一负责人（GitHub 句柄或角色名）；外部协作者上报问题默认由提单者自修，交付 PR 必须包含 Closes #<本工单号>。
+      placeholder: "@assignee (PR must include Closes #N)"
     validations:
       required: true
 
   - type: input
-    id: slot
+    id: isolation
     attributes:
-      label: 负责执行槽位（Slot & Write Lock）
-      description: 固定模块槽位（如 slot-01）或隔离临时 Worker（如 ephemeral-t104）。
-      placeholder: slot-02 (write_lock=exclusive:slot-02)
+      label: 写锁与流水线状态（Write-Lock & Pipeline Mode）
+      description: 说明单文件/模块写锁边界及任务处于“活跃编码”还是“零冲突热备”（公开仓库勿填内部编排会话 ID 或本地绝对路径）。
+      placeholder: active-coding | hot-standby (disjoint files)
     validations:
       required: true
 
@@ -99,13 +99,13 @@ body:
   - type: checkboxes
     id: guardrails
     attributes:
-      label: 工程护栏与测试诚实性（Guardrails & Test Honesty）
+      label: 工程护栏、工具中立与测试诚实性（Guardrails & Test Honesty）
       options:
-        - label: 测试诚实性：拆分报告 passed / failed / skipped，skipped 绝不计入通过
+        - label: 测试诚实性：拆分报告 passed / failed / skipped，skipped 绝不计入通过（合成测试不替代真机 QA）
           required: true
-        - label: 纯线性历史：仅使用 rebase 同步主线，交付前校验 merges == 0 且 git diff --check 通过
+        - label: 纯线性历史与自动关单：仅使用 rebase 同步主线（merges == 0），PR 包含 Closes #N 且不触碰外部协作者分支
           required: true
-        - label: 精益与脱敏：聚焦正确性、稳定性、可维护性与零明文密钥入库，拒绝过度设计
+        - label: 精益与 100% 工具中立脱敏：聚焦正确性/稳定性/可维护性，零明文密钥、零内部模型名/槽位 ID/编排命令/内网 IP/本地路径/用户隐私
           required: true
 
   - type: textarea

@@ -4,7 +4,7 @@
 
 > 面向个人开发者、小团队与人机混合研发团队的通用多智能体工程治理与通信框架。
 
-**版本：v0.4.0（高频冲刺实战模式、可执行 Tier-0 CI 自狗食与精简单一真源版）** · **许可证：[MIT](./LICENSE)**
+**版本：v0.5.0（多协作者实战治理、远端唯一重算力、四阶段发布门禁与 P0/P1 并行协审版）** · **许可证：[MIT](./LICENSE)**
 
 本仓库解决的不是“如何让单个 AI 多写几百行代码”，而是**人类负责人与多个异构 AI 智能体（Claude、Codex、Gemini、Qwen、子代理等）如何长期高效、零撞车、零官僚地共维同一工程项目**。适用于 Codex、Claude Code、Cursor、Antigravity 与各类多智能体编排器，也完全兼容普通单机 IDE 与传统人工协作。
 
@@ -29,12 +29,12 @@
 
 | 多智能体常见痛点 | 本框架的工程解法 |
 | --- | --- |
-| 主聊天窗口跑构建或排障导致卡死失联 | **主会话非阻塞异步委派 + 轻量只读直查（不打扰 `00`–`0N`）** |
+| 主聊天窗口跑构建或排障导致卡死失联 | **主会话非阻塞异步委派 + 轻量只读直查 + 提问≠执行边界（疑问仅触发只读调查与权衡推荐）** |
 | 多主控双头派单、或聊天记忆转述过期快照 | **三元主控单槽单派单 + 唯一可编辑 `[ACTIVE]` 表 + 目标工作树直验 `git rev-parse HEAD` / `git status --short`** |
-| 把所有模型当同等能力乱派单，引发多轮返工拉锯 | **模型能力三档路由（Tier A/B/C）+ 连续 2 轮阻塞熔断升档/洁净泊车** |
-| 会话静默卡死留脏 WIP，或冲刺期单审/单模块堵死 | **只读僵死指纹识别 + 无损原地保 WIP `[Stall-Rescue]` + 只读协审池扇出 + 跨模块隔离借调** |
-| 6–10 个冲刺 PR 逐条点审批导致疲劳、或真机急修卡流程 | **内部 `main` 清单范围批量合入授权 vs. 发版/OTA 逐次硬门禁 + 紧急台架直派一行 FYI + `[REVOKE]` 急停** |
-| 多会话并发改同一目录、测试包覆盖正式 App、重构建拖垮本机 | **独占写锁 + 纯线性变基（`merges == 0`）+ Fail-Closed 非生产包名隔离 + 远端零残留 `wrap-job` 卸荷** |
+| 外部协作者撞车、巨无霸工单、盲改外部分支或等 QA 干等 | **原子工单（`1 Task = 1 Issue = 1 Assignee` + `Closes #N`）+ “1 活跃 + 1 零冲突热备”流水线 + 提单者自修 + 外部分支零触碰与无损署名接管** |
+| 能力错配、单点审队列堵塞或陷入 P2 吹毛求疵拉锯 | **模型能力三档路由 + 全员 1 对 1 并行独立协审 + P0/P1 唯一合入门禁（P2 顺延下个里程碑）+ 2 轮熔断升档/洁净泊车** |
+| 内部工具词/路径泄漏至公网、或 CI 绿灯冒充发版可用 | **对外 100% 工具中立与隐私脱敏 + 标准化 QA 验收单 + 四阶段发布门禁（含逐设备真机回执与强制公开端点发版后回读）** |
+| 多会话并发改同一目录、测试包覆盖正式 App、重构建拖垮本机 | **独占写锁 + 纯线性变基（`merges == 0`）+ Fail-Closed 非生产包名隔离 + `placement=remote_only local_fallback=deny`（双节点/NUMA/云 CI 回退）** |
 | 寒暄客套触发唤醒风暴、Shell 拼接污染、`skipped` 冒充全绿 | **纯英文紧凑 Wire DSL（`T0/T1` 6 行快路径）+ 零空回执 + `--body-file` + 诚实测试计数 + Tier-0 CI 卫士** |
 
 ---
@@ -93,22 +93,22 @@ flowchart TD
 
 本节为全局速览，各机制的完整规则与命令全部收口于对应权威规范文档（单一事实源，零多处重复抄录）：
 
-- **三元主控、模型能力分层与精益原则**（[CONTROLLER.md](docs/agents/CONTROLLER.md)、[docs/agents/README.md](docs/agents/README.md)）：
+- **三元主控、提问 vs. 执行边界与精益原则**（[CONTROLLER.md](docs/agents/CONTROLLER.md)、[FRONT_DESK.md](docs/agents/FRONT_DESK.md)、[docs/agents/README.md](docs/agents/README.md)）：
   - `00-Lead` 管架构/契约、唯一 `[ACTIVE]` 表与授权后的 GitHub 写操作；`00-Exec-Mgr` 作为 `01..0N` 唯一常规派单人交付 `[MERGE_READY]`；`00-RO-Reviewer` 保持严格只读（零派单、零二手转述）。
-  - **模型能力三档路由**：Tier A 锁定复杂并发/异步状态机、跨层架构与 `T2–T4` 终审只读门禁；Tier B 承担标准范围单模块实现与日常调度；Tier C 仅做只读检索与快筛。
-  - **精益反过度设计**：一切实现与协审只聚焦**功能正确、运行稳定、简洁可维护、零明文密钥入库**，拒绝假想威胁加固与沉重官僚卡审。
-- **单槽写锁、跨模块借调、僵死接管与振荡熔断**（[WORKFLOW.md](docs/standards/WORKFLOW.md)、[MODULE.md](docs/agents/MODULE.md)）：
-  - 固定槽位严守 `write_lock=exclusive:<slot>`（可选启用模块三模型，仅 Writer Lead 可写），任务分支严格纯线性单父变基（`git rev-list --count --merges base..HEAD == 0`），严禁擅自 `stash/reset/clean` 未知脏文件。
-  - **冲刺弹性并行**：单点评审积压时由 `00-Lead` 扇出至**独立只读协审池**（`reviewer != author`）；单模块过载时借调空闲模型到新建隔离临时工作树并划定文件级不相交写锁。
-  - **僵死会话无损接管（`[Stall-Rescue]`）**：空闲 `> 15–30m` 且无活跃子进程/文件变更时，先冻结原写锁，原地完整保留 WIP 转交空闲接管者续跑。
-  - **评审振荡熔断**：同一缺陷簇连审 `>= 2` 轮 `BLOCKING` 或触及发版硬时间盒（如 15 分钟）时，立即升档至 Tier A 或洁净泊车保护发版主链路。
-- **批量合入授权、紧急制动与在线会话轮换**（[CONTROLLER.md](docs/agents/CONTROLLER.md)、[WORKFLOW.md](docs/standards/WORKFLOW.md)）：
-  - 内部 `main` 集成支持单 PR 授权或**清单范围批量合入授权**（`Manifest-Scoped Batch Merge Grant`，自动容忍 `scope_allow` 内评审修复带来的 SHA 推进）；而**打正式 Tag、应用商店/OTA 发布、生产部署与固件刷写**始终是**逐次人工硬门禁**。
-  - 随时可用 `[REVOKE]` 急停冻结在途写动作；换号/换套餐采用“先闲后忙 → 等回执 → 最后切 `00-Exec-Mgr` → 黑名单旧会话并广播 `[Takeover]`”无痛切换。
-- **分层门禁 CI、构建身份隔离与远端零残留卸荷**（[HARNESS.md](docs/standards/HARNESS.md)）：
-  - **可执行 Tier-0 自狗食**：本仓库自带零依赖 [scripts/check_tier0.py](scripts/check_tier0.py) 与 [.github/workflows/tier0-guard.yml](.github/workflows/tier0-guard.yml)，开箱校验线性历史、`git diff --check`、UTF-8 无 BOM / LF、相对链接与锚点、YAML 合法性与基础明文密钥。
-  - **Fail-Closed 非生产包名隔离**：非生产 `API_BASE` 构建在编译前即拒绝产出生产包名/正式容器标签，防止覆盖开发机或生产态。
-  - **远端 `wrap-job` 零残留卸荷**：重构建统一卸荷至远端单根目录（`flock` + `EXIT trap` + `--rm --tmpfs` + `>= 30 GiB` 门槛 + 24h TTL）；CI Flake 重跑须登记精确 Job ID 与 diff 无关证明，并在热机自托管 Runner 上禁用慢速云缓存抖动。
+  - **提问 ≠ 执行授权 & 清晰自治梯度**：提问/假设仅触发只读调查并回报结论、证据、权衡与推荐；清晰内部修复、远端算力调度与无冲突预置高自治闭环，仅**产品方向权衡、外部协作者分支接管、正式对外发布**走人类负责人单次拍板门禁。
+  - **模型能力三档路由与精益原则**：Tier A 锁定复杂并发/异步状态机、跨层架构与 `T2–T4` 终审只读门禁；Tier B 承担标准范围单模块实现与日常调度；Tier C 仅做只读检索与快筛；一切实现与协审只聚焦**功能正确、运行稳定、简洁可维护、零明文密钥入库**。
+- **多协作者原子治理、1+1 热备流水线与外部分支红线**（[WORKFLOW.md](docs/standards/WORKFLOW.md)、[CONTRIBUTING.md](CONTRIBUTING.md)）：
+  - **原子派单**：严格执行 `1 Task = 1 Independent Issue = 1 Assignee`（明确 `scope_allow`、验证命令与 `Closes #N`），严禁多人巨无霸工单；通过**薄契约先行 + 单文件级写锁隔离**维持“1 活跃编码 + 1 零冲突热备”流水线，无需空等前项真机 QA。
+  - **外部分支红线与无损接管**：外部协作者提报问题默认“提单者自修”；未经负责人明确批准严禁对外部协作者分支执行 `push / rebase / force-push / 修改 / 合并`；获批接管走只读 `fetch` → 全新内部线性分支保留原作者 `Author` / `Co-authored-by` → 合入后礼貌致谢关旧 Draft。
+- **全员 1 对 1 并行协审、P0/P1 门禁、僵死接管与振荡熔断**（[WORKFLOW.md](docs/standards/WORKFLOW.md)、[MODULE.md](docs/agents/MODULE.md)）：
+  - 固定槽位严守 `write_lock=exclusive:<slot>` 与纯线性单父变基（`git rev-list --count --merges base..HEAD == 0`），严禁擅自 `stash/reset/clean` 未知脏文件；支持文件级不相交借调与原地保 WIP 僵死接管（`[Stall-Rescue]`）。
+  - **全员 1 对 1 协审与 P0/P1 唯一门禁**：冲刺期由 `00-Lead` 将空闲审查能力动员为独立只读协审池按 **1 对 1 并行扇出**（`reviewer != author`）；合入门禁**仅拦截 P0/P1 级正确性与稳定性缺陷**（P2 建议顺延至下个里程碑工单，杜绝 P2 循环拉锯），并同步并行预置依赖任务与本地签名/校验脚本；连审 `>= 2` 轮阻塞或触及时间盒立即升档 Tier A 或洁净泊车。
+- **四阶段发布门禁、100% 工具中立对外协作与在线轮换**（[WORKFLOW.md](docs/standards/WORKFLOW.md)、[WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md)）：
+  - **四阶段发布门禁**：严格分离（1）主线代码合入 →（2）已签名候选包校验（commit/tree/SHA-256/证书四重一致）→（3）逐设备真机结构化回执（`version / main_sha40 / artifact_sha256 / device / verdict / T1..T4`，CI/合成测试绝不替代真机 QA）→（4）逐次人工硬审批正式发布 + **从公开下载与应用内更新端点强制独立回读**；内部 `main` 集成支持清单范围批量授权，随时可用 `[REVOKE]` 急停并支持有序在线会话轮换（`[Takeover]`）。
+  - **100% 工具中立与标准化 QA 验收单**：公开 GitHub Issue、PR、评论、Release Notes 与团队看板严禁出现内部 AI 模型名、槽位 ID、编排命令、内网 IP/主机、本地路径或用户隐私；QA 验收单固化“测什么 / 回什么 / 直达产物 URL / SHA-256”，合成测试摘要显式标注不替代真机 QA。
+- **分层门禁 CI、远端唯一重算力与零隐私诊断**（[HARNESS.md](docs/standards/HARNESS.md)）：
+  - **可执行 Tier-0 自狗食**：自带零依赖 [scripts/check_tier0.py](scripts/check_tier0.py) 与 [.github/workflows/tier0-guard.yml](.github/workflows/tier0-guard.yml)，开箱校验线性历史、`git diff --check`、UTF-8 无 BOM / LF、相对链接与锚点、YAML 与密钥守卫。
+  - **硬算力边界（`placement=remote_only local_fallback=deny`）**：原生/移动/Web 构建、批量测试、模拟器、压测、重试、WSL 与本机容器全部计为本机禁跑，一律交远端节点（NUMA 亲和性 + 无锁离线缓存复用 + 双节点零残留 `wrap-job`）；LAN SSH 不可用时无缝切远端 GitHub Actions / 云 CI（绝不静默回退本机）；本机仅留轻量协调、签名与 USB 真机台架。配合 Fail-Closed 非生产包名隔离与零隐私分段计时 + 剥离态二进制/堆栈交叉核验解决真机高难 ANR/延迟排障。
 
 ---
 
@@ -164,7 +164,7 @@ https://github.com/LightningFlashEvE/AI-Engineering-Template
 
 - 规范落盘后，直接复制 [docs/agents/README.md](docs/agents/README.md) 中的紧凑英文初始化提示词启动 `00` 主控、`01..0N` 槽位与独立只读审查会话。
 - 随时在本地运行 `python3 scripts/check_tier0.py`（零第三方依赖）秒级验证编码、LF、链接、锚点、YAML 与密钥守卫。
-- 业务仓库建议在文档中注明参考的模板版本（如 `v0.4.0`），升级时对照 [CHANGELOG.md](CHANGELOG.md) 按需 cherry-pick。
+- 业务仓库建议在文档中注明参考的模板版本（如 `v0.5.0`），升级时对照 [CHANGELOG.md](CHANGELOG.md) 按需 cherry-pick。
 
 ---
 
@@ -192,13 +192,13 @@ Project/
 | --- | --- |
 | [README.en.md](README.en.md) | 完整英文版文档（Full-parity English README） |
 | [LICENSE](LICENSE) | MIT 开源许可证 |
-| [CHANGELOG.md](CHANGELOG.md) | 版本演进记录（`v0.1.0` → `v0.4.0`） |
+| [CHANGELOG.md](CHANGELOG.md) | 版本演进记录（`v0.1.0` → `v0.5.0`） |
 | [AGENTS.md](AGENTS.md) | 根治理总纲与硬红线导航 |
 | [BOOTSTRAP.md](BOOTSTRAP.md) | 新项目初始化与存量项目渐进裁剪指南 |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | 人类合作者与 AI 统一协作规范 |
-| [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md) | **双轨通信协议、三态防风暴、Wire DSL 报文全集（含 `T0/T1` 快路径、`[Stall-Rescue]`、`[REVOKE]`、`[Takeover]`）与非盲重放规则** |
-| [docs/standards/WORKFLOW.md](docs/standards/WORKFLOW.md) | 任务分级（`T0–T4`）、防撞车调度、冲刺借调、僵死接管、振荡熔断、批量合入授权与发布硬门禁 |
-| [docs/standards/HARNESS.md](docs/standards/HARNESS.md) | 分层快速 CI（含 `ci-gate` 片段）、Flake 留痕、Fail-Closed 包名隔离与远端 `wrap-job` 零残留卸荷 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 人类外部协作者与 AI 统一协作规范（含原子派单、外部分支红线与 QA 验收契约） |
+| [docs/standards/WIRE_PROTOCOL.md](docs/standards/WIRE_PROTOCOL.md) | **双轨通信协议、三态防风暴、Wire DSL 报文全集、100% 工具中立对外脱敏与非盲重放规则** |
+| [docs/standards/WORKFLOW.md](docs/standards/WORKFLOW.md) | 任务分级（`T0–T4`）、提问 vs. 执行边界、多协作者原子派单、1+1 热备流水线、外部分支无损接管、全员 1 对 1 协审、P0/P1 门禁、四阶段发布与独立回读 |
+| [docs/standards/HARNESS.md](docs/standards/HARNESS.md) | 分层快速 CI、`placement=remote_only local_fallback=deny` 双节点/云 CI 卸荷、NUMA/无锁离线缓存、Fail-Closed 包名隔离与零隐私 ANR 诊断 |
 | [docs/agents/README.md](docs/agents/README.md) | 四层拓扑总览、**模型能力三档路由矩阵**与紧凑英文会话初始化提示词 |
 | [docs/agents/FRONT_DESK.md](docs/agents/FRONT_DESK.md) | 前台总管（非阻塞直查、紧急台架直派与 `[REVOKE]` 急停）模板 |
 | [docs/agents/CONTROLLER.md](docs/agents/CONTROLLER.md) | `00` 三元主控、只读协审池扇出、批量授权边界与在线会话轮换 |

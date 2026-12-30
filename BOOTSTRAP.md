@@ -17,12 +17,12 @@
 
 ## 3. 生成项目专属工程文件
 
-- **根 `AGENTS.md`**：全局导航、三元主控与唯一派单红线、槽位写锁、纯线性历史、精益反过度设计原则与双轨通信入口。
-- **模块 `AGENTS.md`**：模块职责、公共契约路径、局部技术约束、真实可运行的 `setup / lint / test / build` 命令。
+- **根 `AGENTS.md`**：全局导航、三元主控与唯一派单红线、提问 vs. 执行边界、外部协作者分支红线、远端唯一重算力、四阶段发布门禁与双轨通信入口。
+- **模块 `AGENTS.md`**：模块职责、公共契约路径、局部技术约束、真实可运行的 `setup / lint / test / build` 命令及远端卸荷入口。
 - **`docs/agents/`**：按需裁剪生成前台（`FRONT_DESK.md`）、三元主控（`CONTROLLER.md`）、固定模块槽位与三模型模式（`MODULE.md`）、临时受管 Worker（`TEMPORARY.md`）角色文件。
-- **`docs/standards/`**：工作流、分层 CI 门禁与跨模型 Wire DSL 规范（可直接引用或裁剪 `WIRE_PROTOCOL.md`）。
+- **`docs/standards/`**：工作流（含原子化派单、1+1 热备流水线、P0/P1 门禁与四阶段发布）、分层 CI 与远端重算力护栏、跨模型 Wire DSL 规范。
 - **`contracts/`（或既有等价目录）**：跨模块 API / Schema / 协议契约与向后兼容规则。
-- **协作与模板**：`CONTRIBUTING.md`、共享 `[ACTIVE]` 账本约定、Issue/PR 模板、项目画像（参考 `docs/templates/PROJECT_PROFILE.md`）。
+- **协作与模板**：`CONTRIBUTING.md`（含 100% 工具中立对外协作与 QA 验收工单契约）、共享 `[ACTIVE]` 账本约定、Issue/PR 模板、项目画像（参考 `docs/templates/PROJECT_PROFILE.md`）。
 
 ## 4. 安全实施
 
