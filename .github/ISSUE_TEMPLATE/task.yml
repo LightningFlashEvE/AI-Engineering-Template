@@ -29,7 +29,7 @@ body:
     id: owner
     attributes:
       label: 唯一负责人与自动关单约定（Single Assignee & Auto-Close）
-      description: 填写唯一负责人（GitHub 句柄或角色名）；外部协作者上报问题默认由提单者自修，交付 PR 必须包含 Closes #<本工单号>。
+      description: "填写唯一负责人（GitHub 句柄或角色名）；外部协作者上报问题默认由提单者自修，交付 PR 必须包含 Closes #<本工单号>。"
       placeholder: "@assignee (PR must include Closes #N)"
     validations:
       required: true
@@ -103,7 +103,7 @@ body:
       options:
         - label: 测试诚实性：拆分报告 passed / failed / skipped，skipped 绝不计入通过（合成测试不替代真机 QA）
           required: true
-        - label: 纯线性历史与自动关单：仅使用 rebase 同步主线（merges == 0），PR 包含 Closes #N 且不触碰外部协作者分支
+        - label: "纯线性历史与自动关单：仅使用 rebase 同步主线（merges == 0），PR 包含 Closes #N 且不触碰外部协作者分支"
           required: true
         - label: 精益与 100% 工具中立脱敏：聚焦正确性/稳定性/可维护性，零明文密钥、零内部模型名/槽位 ID/编排命令/内网 IP/本地路径/用户隐私
           required: true
